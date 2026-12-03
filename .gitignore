@@ -1,0 +1,34 @@
+# Dependencies & Build Outputs
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+build/
+**/build/
+coverage/
+**/coverage/
+
+# Environment Variables & Secrets (NEVER commit real .env files or keys)
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Test / Generated Exports & Local Artifacts
+frontend/Test_Expense_Export.xlsx
+frontend/Test_P_L_Statement.pdf
+*.log
+*.tmp
+*.db
+*.db-journal
+
+# Editor & OS Metadata
+.vscode/
+.DS_Store
+Thumbs.db

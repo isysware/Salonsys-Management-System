@@ -1,0 +1,1714 @@
+// ============================================================================
+// SalonSys SaaS Platform Portal — Complete Production PostgreSQL Prisma Schema
+// ============================================================================
+// Step 1 of 5: Infrastructure & Schema Foundation
+// - Scope: Strictly SalonSys SaaS Control Plane (iSysware)
+// - Excludes archived non-SaaS accounting (Expenses, GL, Trial Balance, P&L,
+//   Balance Sheet, Cash Flow) and strictly separates from Salon Management App.
+// - All monetary amounts stored as safe integer Paisa (BigInt, 1 PKR = 100 Paisa).
+// - Zero hardcoded commercial prices inside schema DDL.
+// ============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ============================================================================
+// ENUMS (Synchronized with Frontend Domain Types + Audit Fixes)
+// ============================================================================
+
+enum PortalRole {
+  SUPER_ADMIN
+  ADMIN
+  BILLING_FINANCE
+  SALES_ONBOARDING
+  SUPPORT_SPECIALIST
+  AUDITOR
+}
+
+enum UserStatus {
+  ACTIVE
+  INVITED
+  DEACTIVATED
+  RESTRICTED
+}
+
+enum ModulePermissionKey {
+  PLATFORM_OVERVIEW
+  SALON_CLIENTS
+  PLANS_CATALOGUE
+  BILLING_COLLECTIONS
+  FINANCE_ACCOUNTS
+  HOSTING_DOMAINS
+  BUSINESS_REPORTS
+  ADMINISTRATION
+}
+
+enum PermissionActionKey {
+  VIEW
+  CREATE
+  EDIT
+  APPROVE
+  MANAGE
+  PUBLISH
+  RECEIVE_PAYMENT
+  REVERSE_TRANSACTION
+  REFUND
+  EXPORT
+  PRINT
+  SHARE
+  DEACTIVATE
+  SETTINGS
+}
+
+enum PermissionOverrideEffect {
+  ALLOW
+  DENY
+}
+
+enum PermissionAuditAction {
+  ROLE_PERMISSIONS_UPDATED
+  ROLE_PERMISSIONS_RESET
+  USER_PERMISSIONS_UPDATED
+  USER_PERMISSIONS_RESET
+  USER_ROLE_CHANGED
+}
+
+enum PlanCode {
+  BASIC
+  STANDARD
+  PRO
+}
+
+enum FeatureKey {
+  pos
+  services
+  packages
+  clients
+  client_khata
+  appointments
+  bookings
+  cash
+  inventory
+  expenses
+  attendance
+  payroll
+  commission
+  tips
+  reports_basic
+  reports_advanced
+  vendors
+  loyalty
+  biometrics
+  branded_sms
+}
+
+enum TenantStatus {
+  TRIAL
+  ACTIVE
+  PAST_DUE
+  SUSPENDED
+  CANCELLED
+}
+
+enum OnboardingProvisioningStatus {
+  DRAFT
+  PENDING_PROVISIONING
+  PROVISIONED
+  FAILED
+}
+
+enum BillingCycle {
+  MONTHLY
+  ANNUAL
+}
+
+enum BillingAnchorType {
+  ANNIVERSARY
+  FIRST_OF_MONTH
+  CUSTOM
+  CUSTOM_FIRST_PERIOD
+  CALENDAR_MONTH
+}
+
+enum SubscriptionStatus {
+  PENDING
+  TRIALING
+  ACTIVE
+  GRACE
+  PAST_DUE
+  SUSPENDED
+  CANCELLED
+  EXPIRED
+}
+
+enum SubscriptionLifecycleActionType {
+  GRANT_GRACE
+  SET_PAST_DUE
+  TOGGLE_HOLD
+  SUSPEND
+  REACTIVATE
+  CANCEL
+  CHANGE_BILLING_CYCLE
+}
+
+enum ChangeTiming {
+  IMMEDIATE
+  NEXT_RENEWAL
+}
+
+enum DiscountType {
+  FIXED_AMOUNT
+  PERCENTAGE
+}
+
+enum ScheduledChangeKind {
+  PLAN_CHANGE
+  PRICE_CHANGE
+  MIGRATION
+}
+
+enum ScheduledChangeStatus {
+  PENDING
+  APPLIED
+  CANCELLED
+}
+
+enum SubscriptionPriceHistoryType {
+  MANUAL_ADJUSTMENT
+  CUSTOM_NEGOTIATION
+  GLOBAL_MIGRATION
+  TEMPORARY_DISCOUNT_APPLIED
+  TEMPORARY_DISCOUNT_REMOVED
+  TEMPORARY_DISCOUNT_EXPIRED
+}
+
+enum InvoiceStatus {
+  DRAFT
+  ISSUED
+  PARTIALLY_PAID
+  PAID
+  OVERDUE
+  VOIDED
+}
+
+enum InvoicePurpose {
+  SETUP_FEE
+  MONTHLY_RENEWAL
+  ANNUAL_SUBSCRIPTION
+  EXTRA_BRANCH
+  CUSTOM_PRORATION
+  ADJUSTMENT
+  FIRST_INVOICE
+}
+
+enum InvoiceLinePurpose {
+  SETUP_FEE
+  SUBSCRIPTION
+  EXTRA_BRANCH
+  CUSTOM_PRORATION
+  DISCOUNT
+  ADJUSTMENT
+}
+
+enum AllocationSourceType {
+  CLEARED_PAYMENT
+  CUSTOMER_ADVANCE
+  CREDIT_NOTE
+}
+
+enum AdjustmentTargetPurpose {
+  SETUP_FEE
+  SUBSCRIPTION
+}
+
+enum InvoiceAdjustmentType {
+  CREDIT_NOTE
+  VOID
+  REOPEN
+  TAX_ADJUSTMENT
+}
+
+enum PaymentMethod {
+  CASH
+  BANK_TRANSFER
+  JAZZCASH
+  EASYPAISA
+  GATEWAY
+  CHEQUE
+}
+
+enum PaymentStatus {
+  CLEARED
+  PENDING_CLEARANCE
+  PARTIALLY_REFUNDED
+  REFUNDED
+  REVERSED
+}
+
+enum PaymentProofStatus {
+  PENDING_VERIFICATION
+  VERIFIED
+  REJECTED
+}
+
+enum AdvanceEntryType {
+  DEPOSIT
+  CONSUMPTION
+  REFUND
+  REVERSAL_CLAWBACK
+}
+
+enum RefundType {
+  PAYMENT_REFUND
+  INVOICE_REFUND
+  ADVANCE_REFUND
+}
+
+enum AccountType {
+  CASH
+  BANK
+  JAZZCASH
+  EASYPAISA
+  CLEARING
+  OTHER
+}
+
+enum LedgerDirection {
+  DEBIT
+  CREDIT
+}
+
+enum AccountLedgerReferenceType {
+  PAYMENT
+  TRANSFER
+  ADJUSTMENT
+  REVERSAL
+  REFUND
+}
+
+enum ProviderType {
+  NAMECHEAP
+  CPANEL_WHM
+  VERCEL
+  CLOUDFLARE
+  CUSTOM_MANUAL
+}
+
+enum ProviderRole {
+  DOMAIN_REGISTRAR
+  DNS_PROVIDER
+  HOSTING_PROVIDER
+  DEPLOYMENT_PROVIDER
+}
+
+enum ProviderConnectionStatus {
+  MOCK_CONFIGURED
+  NOT_CONNECTED
+  ERROR
+  VERIFYING
+}
+
+enum EnvironmentType {
+  PRODUCTION
+  STAGING
+}
+
+enum EnvironmentHealthStatus {
+  HEALTHY
+  DEGRADED
+  MAINTENANCE
+}
+
+enum DomainType {
+  SAAS_SUBDOMAIN
+  CUSTOM_DOMAIN
+}
+
+enum DomainVerificationStatus {
+  VERIFIED
+  PENDING_DNS
+  FAILED_VERIFICATION
+  UNASSIGNED
+}
+
+enum SslStatus {
+  ACTIVE
+  PENDING_ISSUANCE
+  EXPIRED
+  UNCONFIGURED
+}
+
+enum DomainLifecycleStatus {
+  ACTIVE
+  SUSPENDED
+  INACTIVE
+}
+
+enum PlatformAuditEventType {
+  tenant
+  subscription
+  billing
+  payment
+  account
+  system
+  plan
+  security
+  infrastructure
+}
+
+enum SetupFeeRecognitionPolicy {
+  UPON_ONBOARDING_FULFILLMENT
+  UPON_PAYMENT_COLLECTION
+  DEFERRED
+}
+
+enum NotificationType {
+  proof
+  renewal
+  info
+  alert
+}
+
+enum OutboxDeliveryStatus {
+  PENDING
+  PROCESSING
+  DELIVERED
+  FAILED
+  DEAD_LETTER
+}
+
+enum IdempotencyStatus {
+  IN_PROGRESS
+  COMPLETED
+  FAILED
+}
+
+// ============================================================================
+// A. PLATFORM AUTHENTICATION, RBAC & ADMINISTRATION
+// ============================================================================
+
+model Role {
+  id             String   @id @default(uuid()) @db.Uuid
+  code           PortalRole @unique
+  displayName    String   @db.VarChar(80)
+  description    String   @db.Text
+  isSystemLocked Boolean  @default(false)
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(6)
+
+  permissions            RolePermission[]
+  users                  PortalUser[]
+  permissionAuditHistory PermissionAuditHistory[] @relation("PermissionAuditTargetRole")
+
+  @@map("roles")
+}
+
+model RolePermission {
+  id          String              @id @default(uuid()) @db.Uuid
+  roleId      String              @db.Uuid
+  module      ModulePermissionKey
+  canView     Boolean             @default(false)
+  canCreate   Boolean             @default(false)
+  canEdit     Boolean             @default(false)
+  canApprove  Boolean             @default(false)
+  canRefund   Boolean             @default(false)
+  canExport   Boolean             @default(false)
+  canSettings Boolean             @default(false)
+  updatedAt   DateTime            @updatedAt @db.Timestamptz(6)
+  updatedById String?             @db.Uuid
+
+  role      Role        @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  updatedBy PortalUser? @relation("RolePermissionUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@unique([roleId, module])
+  @@index([module])
+  @@map("role_permissions")
+}
+
+model PortalUser {
+  id           String     @id @default(uuid()) @db.Uuid
+  name         String     @db.VarChar(128)
+  email        String     @unique @db.VarChar(255)
+  username     String     @unique @db.VarChar(64)
+  passwordHash String?    @db.VarChar(255)
+  roleId       String     @db.Uuid
+  status       UserStatus @default(INVITED)
+  department   String     @db.VarChar(120)
+  phone        String?    @db.VarChar(32)
+  mfaEnabled           Boolean    @default(false)
+  mfaSecretEnc         String?    @db.Text
+  isProtected          Boolean    @default(false)
+  mustChangePassword   Boolean    @default(false)
+  passwordUpdatedAt    DateTime?  @db.Timestamptz(6)
+  permissionsVersion   Int        @default(1)
+  hasCustomPermissions Boolean    @default(false)
+  lastLoginAt          DateTime?  @db.Timestamptz(6)
+  notes                String?    @db.Text
+  createdById          String?    @db.Uuid
+  createdAt            DateTime   @default(now()) @db.Timestamptz(6)
+  updatedAt            DateTime   @updatedAt @db.Timestamptz(6)
+
+  role                        Role                         @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  createdBy                   PortalUser?                  @relation("PortalUserCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdUsers                PortalUser[]                 @relation("PortalUserCreator")
+  invitations                 UserInvitation[]             @relation("InvitedUser")
+  sentInvitations             UserInvitation[]             @relation("InvitationSender")
+  sessions                    AuthSession[]
+  passwordResets              PasswordResetToken[]
+  updatedRolePermissions      RolePermission[]             @relation("RolePermissionUpdater")
+  permissionOverrides         UserPagePermissionOverride[] @relation("UserPermissionOverrides")
+  assignedPermissionOverrides UserPagePermissionOverride[] @relation("UserPermissionOverrideAssigner")
+  permissionAuditTargets      PermissionAuditHistory[]     @relation("PermissionAuditTargetUser")
+  permissionAuditActors       PermissionAuditHistory[]     @relation("PermissionAuditActorUser")
+  updatedSettings             SystemSettings[]             @relation("SettingsUpdater")
+  auditEvents             PlatformAuditEvent[]
+  notifications           PlatformNotification[]
+  publishedPlanVersions   PlanVersion[]          @relation("PlanVersionPublisher")
+  updatedPlanDrafts       PlanDraftVersion[]
+  planPublicationLogs     PlanPublicationLog[]
+  createdTenants          Tenant[]
+  tenantStatusChanges     TenantStatusHistory[]
+  createdSubscriptions    Subscription[]
+  subscriptionPriceEdits  SubscriptionPriceHistory[]
+  appliedDiscounts        SubscriptionTemporaryDiscount[]
+  lifecycleActions        SubscriptionLifecycleHistory[]
+  createdInvoices         Invoice[]              @relation("InvoiceCreator")
+  voidedInvoices          Invoice[]              @relation("InvoiceVoider")
+  issuedCreditNotes       CreditNote[]
+  invoiceAdjustments      InvoiceAdjustmentHistory[]
+  recordedPayments        Payment[]
+  verifiedProofs          PaymentProof[]         @relation("ProofVerifier")
+  rejectedProofs          PaymentProof[]         @relation("ProofRejector")
+  recordedRefunds         RefundRecord[]
+  recordedReversals       PaymentReversal[]
+  createdPaymentAccounts  PaymentAccount[]
+  accountLedgerActions    AccountLedgerEntry[]
+  initiatedTransfers      InternalAccountTransfer[]
+  infrastructureLogs      InfrastructureActivityLog[]
+
+  @@index([roleId])
+  @@index([status])
+  @@map("portal_users")
+}
+
+model UserInvitation {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @db.Uuid
+  email       String    @db.VarChar(255)
+  tokenHash   String    @unique @db.VarChar(128)
+  expiresAt   DateTime  @db.Timestamptz(6)
+  acceptedAt  DateTime? @db.Timestamptz(6)
+  revokedAt   DateTime? @db.Timestamptz(6)
+  invitedById String?   @db.Uuid
+  createdAt   DateTime  @default(now()) @db.Timestamptz(6)
+
+  user      PortalUser  @relation("InvitedUser", fields: [userId], references: [id], onDelete: Cascade)
+  invitedBy PortalUser? @relation("InvitationSender", fields: [invitedById], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([email])
+  @@map("user_invitations")
+}
+
+model AuthSession {
+  id                  String    @id @default(uuid()) @db.Uuid
+  userId              String    @db.Uuid
+  refreshTokenHash    String    @unique @db.VarChar(128)
+  csrfTokenHash       String?   @db.VarChar(128)
+  ipAddress           String?   @db.VarChar(64)
+  userAgent           String?   @db.Text
+  lastActiveAt        DateTime  @default(now()) @db.Timestamptz(6)
+  expiresAt           DateTime  @db.Timestamptz(6)
+  revokedAt           DateTime? @db.Timestamptz(6)
+  revokedReason       String?   @db.VarChar(120)
+  replacedBySessionId String?   @db.Uuid
+  createdAt           DateTime  @default(now()) @db.Timestamptz(6)
+
+  user PortalUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+  @@map("auth_sessions")
+}
+
+model PagePermissionDefinition {
+  id               String                @id @default(uuid()) @db.Uuid
+  pageKey          String                @unique @db.VarChar(80)
+  module           ModulePermissionKey
+  submodule        String                @db.VarChar(64)
+  displayName      String                @db.VarChar(120)
+  description      String                @db.Text
+  routePath        String                @db.VarChar(160)
+  parentPageKey    String?               @db.VarChar(80)
+  capabilityKeys   Json                  @default("[]")
+  supportedActions PermissionActionKey[]
+  navGroupId       String                @db.VarChar(64)
+  navOrder         Int                   @default(0)
+  showInSidebar    Boolean               @default(true)
+  isProtected      Boolean               @default(false)
+  createdAt        DateTime              @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime              @updatedAt @db.Timestamptz(6)
+
+  userOverrides UserPagePermissionOverride[]
+
+  @@index([module, navOrder])
+  @@index([routePath])
+  @@map("page_permission_definitions")
+}
+
+model UserPagePermissionOverride {
+  id                String                   @id @default(uuid()) @db.Uuid
+  userId            String                   @db.Uuid
+  pageDefinitionId  String                   @db.Uuid
+  pageKey           String                   @db.VarChar(80)
+  action            PermissionActionKey
+  effect            PermissionOverrideEffect
+  isProtectedLocked Boolean                  @default(false)
+  reason            String?                  @db.Text
+  assignedById      String?                  @db.Uuid
+  createdAt         DateTime                 @default(now()) @db.Timestamptz(6)
+  updatedAt         DateTime                 @updatedAt @db.Timestamptz(6)
+
+  user           PortalUser               @relation("UserPermissionOverrides", fields: [userId], references: [id], onDelete: Cascade)
+  pageDefinition PagePermissionDefinition @relation(fields: [pageDefinitionId], references: [id], onDelete: Restrict)
+  assignedBy     PortalUser?              @relation("UserPermissionOverrideAssigner", fields: [assignedById], references: [id], onDelete: SetNull)
+
+  @@unique([userId, pageKey, action])
+  @@index([userId, pageKey])
+  @@index([pageDefinitionId])
+  @@map("user_page_permission_overrides")
+}
+
+model PermissionAuditHistory {
+  id             String                @id @default(uuid()) @db.Uuid
+  targetUserId   String?               @db.Uuid
+  targetRoleId   String?               @db.Uuid
+  actorId        String?               @db.Uuid
+  actorName      String                @db.VarChar(128)
+  actorRole      String                @db.VarChar(32)
+  action         PermissionAuditAction
+  beforeSnapshot Json
+  afterSnapshot  Json
+  reason         String?               @db.Text
+  correlationId  String?               @db.VarChar(64)
+  createdAt      DateTime              @default(now()) @db.Timestamptz(6)
+
+  targetUser PortalUser? @relation("PermissionAuditTargetUser", fields: [targetUserId], references: [id], onDelete: SetNull)
+  targetRole Role?       @relation("PermissionAuditTargetRole", fields: [targetRoleId], references: [id], onDelete: SetNull)
+  actor      PortalUser? @relation("PermissionAuditActorUser", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([targetUserId, createdAt(sort: Desc)])
+  @@index([targetRoleId, createdAt(sort: Desc)])
+  @@index([actorId])
+  @@map("permission_audit_history")
+}
+
+model PasswordResetToken {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @db.Uuid
+  tokenHash   String    @unique @db.VarChar(128)
+  expiresAt   DateTime  @db.Timestamptz(6)
+  usedAt      DateTime? @db.Timestamptz(6)
+  requestedIp String?   @db.VarChar(64)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(6)
+
+  user PortalUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("password_reset_tokens")
+}
+
+model SystemSettings {
+  id                        String                    @id @default(uuid()) @db.Uuid
+  singletonKey              String                    @unique @default("DEFAULT") @db.VarChar(32)
+  companyProfileJson        Json
+  regionalJson              Json
+  taxAndDiscountsJson       Json
+  billingDefaultsJson       Json
+  invoicePreferencesJson    Json
+  paymentPreferencesJson    Json
+  defaultReceivingAccountId String?                   @db.Uuid
+  setupFeeRecognitionPolicy SetupFeeRecognitionPolicy @default(UPON_ONBOARDING_FULFILLMENT)
+  version                   Int                       @default(1)
+  updatedById               String?                   @db.Uuid
+  createdAt                 DateTime                  @default(now()) @db.Timestamptz(6)
+  updatedAt                 DateTime                  @updatedAt @db.Timestamptz(6)
+
+  defaultReceivingAccount PaymentAccount? @relation(fields: [defaultReceivingAccountId], references: [id], onDelete: SetNull)
+  updatedBy               PortalUser?     @relation("SettingsUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@map("system_settings")
+}
+
+model PlatformAuditEvent {
+  id            String                 @id @default(uuid()) @db.Uuid
+  timestamp     DateTime               @default(now()) @db.Timestamptz(6)
+  actorId       String?                @db.Uuid
+  actorName     String                 @db.VarChar(128)
+  actorRole     String                 @db.VarChar(32)
+  action        String                 @db.VarChar(100)
+  entity        String                 @db.VarChar(64)
+  entityId      String                 @db.VarChar(128)
+  eventType     PlatformAuditEventType
+  detailsJson   Json                   @default("{}")
+  ipAddress     String?                @db.VarChar(64)
+  correlationId String?                @db.VarChar(64)
+  createdAt     DateTime               @default(now()) @db.Timestamptz(6)
+
+  actor PortalUser? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([timestamp(sort: Desc)])
+  @@index([eventType, timestamp(sort: Desc)])
+  @@index([entity, entityId])
+  @@index([actorId])
+  @@map("platform_audit_events")
+}
+
+model PlatformNotification {
+  id               String           @id @default(uuid()) @db.Uuid
+  recipientUserId  String?          @db.Uuid
+  targetRole       PortalRole?
+  title            String           @db.VarChar(160)
+  message          String           @db.Text
+  notificationType NotificationType
+  isRead           Boolean          @default(false)
+  readAt           DateTime?        @db.Timestamptz(6)
+  actionPath       String?          @db.VarChar(255)
+  actionLabel      String?          @db.VarChar(80)
+  sourceEntity     String?          @db.VarChar(64)
+  sourceEntityId   String?          @db.VarChar(128)
+  createdAt        DateTime         @default(now()) @db.Timestamptz(6)
+
+  recipient PortalUser? @relation(fields: [recipientUserId], references: [id], onDelete: Cascade)
+
+  @@index([recipientUserId, isRead, createdAt(sort: Desc)])
+  @@index([targetRole, isRead, createdAt(sort: Desc)])
+  @@map("platform_notifications")
+}
+
+// ============================================================================
+// B. SAAS PLANS, VERSIONING, ENTITLEMENTS & QUOTAS
+// ============================================================================
+
+model Plan {
+  id               String   @id @default(uuid()) @db.Uuid
+  code             PlanCode @unique
+  name             String   @db.VarChar(80)
+  description      String   @db.Text
+  isArchived       Boolean  @default(false)
+  currentVersionId String?  @unique @db.Uuid
+  version          Int      @default(1)
+  createdAt        DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime @updatedAt @db.Timestamptz(6)
+
+  currentVersion  PlanVersion?         @relation("CurrentPlanVersion", fields: [currentVersionId], references: [id], onDelete: SetNull)
+  versions        PlanVersion[]        @relation("PlanVersions")
+  draftVersion    PlanDraftVersion?
+  publicationLogs PlanPublicationLog[]
+
+  @@map("plans")
+}
+
+model PlanVersion {
+  id                           String    @id @default(uuid()) @db.Uuid
+  planId                       String    @db.Uuid
+  planCode                     PlanCode
+  versionNumber                Int
+  name                         String    @db.VarChar(120)
+  description                  String    @db.Text
+  monthlyPricePaisa            BigInt    @db.BigInt
+  annualPricePaisa             BigInt    @db.BigInt
+  setupFeePaisa                BigInt    @db.BigInt
+  includedBranches             Int
+  extraBranchMonthlyPricePaisa BigInt    @db.BigInt
+  isPublished                  Boolean   @default(true)
+  isActive                     Boolean   @default(true)
+  effectiveFrom                DateTime  @db.Date
+  changeReason                 String?   @db.Text
+  publishedById                String?   @db.Uuid
+  publishedAt                  DateTime? @db.Timestamptz(6)
+  createdAt                    DateTime  @default(now()) @db.Timestamptz(6)
+
+  plan                Plan                    @relation("PlanVersions", fields: [planId], references: [id], onDelete: Restrict)
+  activeForPlan       Plan?                   @relation("CurrentPlanVersion")
+  publishedBy         PortalUser?             @relation("PlanVersionPublisher", fields: [publishedById], references: [id], onDelete: SetNull)
+  entitlements        PlanFeatureEntitlement[]
+  quota               PlanUsageQuota?
+  draftBaseVersions   PlanDraftVersion[]
+  publicationLogs     PlanPublicationLog[]
+  contractedTenants   Tenant[]
+  subscriptions       Subscription[]
+  contractSnapshots   SubscriptionContractSnapshot[]
+  scheduledTargets    SubscriptionScheduledChange[]
+
+  @@unique([planId, versionNumber])
+  @@unique([planCode, effectiveFrom])
+  @@index([planCode, effectiveFrom])
+  @@map("plan_versions")
+}
+
+model PlanDraftVersion {
+  id                           String       @id @default(uuid()) @db.Uuid
+  planId                       String       @unique @db.Uuid
+  baseVersionId                String?      @db.Uuid
+  targetVersionNumber          Int
+  name                         String       @db.VarChar(120)
+  description                  String       @db.Text
+  monthlyPricePaisa            BigInt       @db.BigInt
+  annualPricePaisa             BigInt       @db.BigInt
+  setupFeePaisa                BigInt       @db.BigInt
+  includedBranches             Int
+  extraBranchMonthlyPricePaisa BigInt       @db.BigInt
+  maxBranches                  Int
+  maxStaff                     Int
+  maxDevices                   Int
+  allowedModules               FeatureKey[]
+  effectiveFrom                DateTime     @db.Date
+  changeReason                 String       @default("") @db.Text
+  updatedById                  String?      @db.Uuid
+  createdAt                    DateTime     @default(now()) @db.Timestamptz(6)
+  updatedAt                    DateTime     @updatedAt @db.Timestamptz(6)
+
+  plan        Plan         @relation(fields: [planId], references: [id], onDelete: Cascade)
+  baseVersion PlanVersion? @relation(fields: [baseVersionId], references: [id], onDelete: SetNull)
+  updatedBy   PortalUser?  @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@map("plan_draft_versions")
+}
+
+model PlanFeatureEntitlement {
+  id            String     @id @default(uuid()) @db.Uuid
+  planVersionId String     @db.Uuid
+  featureKey    FeatureKey
+  isEnabled     Boolean    @default(true)
+
+  planVersion PlanVersion @relation(fields: [planVersionId], references: [id], onDelete: Cascade)
+
+  @@unique([planVersionId, featureKey])
+  @@index([featureKey])
+  @@map("plan_feature_entitlements")
+}
+
+model PlanUsageQuota {
+  id            String  @id @default(uuid()) @db.Uuid
+  planVersionId String  @unique @db.Uuid
+  maxBranches   Int
+  maxStaff      Int
+  maxDevices    Int
+  isProvisional Boolean @default(true)
+
+  planVersion PlanVersion @relation(fields: [planVersionId], references: [id], onDelete: Cascade)
+
+  @@map("plan_usage_quotas")
+}
+
+model PlanPublicationLog {
+  id            String   @id @default(uuid()) @db.Uuid
+  planId        String   @db.Uuid
+  planVersionId String   @db.Uuid
+  versionNumber Int
+  effectiveFrom DateTime @db.Date
+  changeReason  String   @db.Text
+  publishedById String?  @db.Uuid
+  publishedAt   DateTime @default(now()) @db.Timestamptz(6)
+
+  plan        Plan        @relation(fields: [planId], references: [id], onDelete: Cascade)
+  planVersion PlanVersion @relation(fields: [planVersionId], references: [id], onDelete: Restrict)
+  publishedBy PortalUser? @relation(fields: [publishedById], references: [id], onDelete: SetNull)
+
+  @@index([planId, publishedAt(sort: Desc)])
+  @@map("plan_publication_logs")
+}
+
+// ============================================================================
+// C. SALON TENANTS, OWNERS, BRANCHES & PROVISIONING
+// ============================================================================
+
+model Tenant {
+  id                    String       @id @default(uuid()) @db.Uuid
+  name                  String       @db.VarChar(160)
+  slug                  String       @unique @db.VarChar(80)
+  status                TenantStatus @default(TRIAL)
+  contractPlanCode      PlanCode
+  contractPlanVersionId String       @db.Uuid
+  contractMonthlyPaisa  BigInt       @db.BigInt
+  extraBranchPricePaisa BigInt       @db.BigInt
+  agreedSetupFeePaisa   BigInt       @db.BigInt
+  discountPaisa         BigInt       @default(0) @db.BigInt
+  currency              String       @default("PKR") @db.VarChar(3)
+  timezone              String       @default("Asia/Karachi") @db.VarChar(64)
+  setupFulfilled        Boolean      @default(false)
+  setupFulfilledAt      DateTime?    @db.Date
+  notes                 String?      @db.Text
+  suspendedAt           DateTime?    @db.Timestamptz(6)
+  suspensionReason      String?      @db.Text
+  cancelledAt           DateTime?    @db.Timestamptz(6)
+  cancellationReason    String?      @db.Text
+  version               Int          @default(1)
+  createdById           String?      @db.Uuid
+  createdAt             DateTime     @default(now()) @db.Timestamptz(6)
+  updatedAt             DateTime     @updatedAt @db.Timestamptz(6)
+
+  contractPlanVersion PlanVersion               @relation(fields: [contractPlanVersionId], references: [id], onDelete: Restrict)
+  createdBy           PortalUser?               @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  owner               TenantOwner?
+  branches            TenantBranch[]
+  onboardingState     TenantOnboardingState?
+  statusHistory       TenantStatusHistory[]
+  externalAppMapping  ExternalAppTenantMapping?
+  subscriptions       Subscription[]
+  contractSnapshots   SubscriptionContractSnapshot[]
+  priceHistory        SubscriptionPriceHistory[]
+  temporaryDiscounts  SubscriptionTemporaryDiscount[]
+  scheduledChanges    SubscriptionScheduledChange[]
+  lifecycleHistory    SubscriptionLifecycleHistory[]
+  invoices            Invoice[]
+  invoiceAllocations  InvoiceAllocation[]
+  creditNotes         CreditNote[]
+  invoiceAdjustments  InvoiceAdjustmentHistory[]
+  payments            Payment[]
+  paymentProofs       PaymentProof[]
+  advanceAccount      CustomerAdvanceAccount?
+  advanceEntries      CustomerAdvanceEntry[]
+  refunds             RefundRecord[]
+  reversals           PaymentReversal[]
+  domains             SalonDomainMapping[]
+
+  @@index([status])
+  @@index([contractPlanCode])
+  @@index([createdAt(sort: Desc)])
+  @@map("tenants")
+}
+
+model TenantOwner {
+  id               String   @id @default(uuid()) @db.Uuid
+  tenantId         String   @unique @db.Uuid
+  name             String   @db.VarChar(128)
+  email            String   @db.VarChar(255)
+  phone            String   @db.VarChar(32)
+  city             String   @db.VarChar(80)
+  proposedUsername String?  @db.VarChar(64)
+  cnicMasked       String?  @db.VarChar(32)
+  createdAt        DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime @updatedAt @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([email])
+  @@map("tenant_owners")
+}
+
+model TenantBranch {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @db.Uuid
+  branchCode  String?  @db.VarChar(32)
+  name        String   @db.VarChar(128)
+  isPrimary   Boolean  @default(false)
+  address     String   @db.Text
+  city        String   @db.VarChar(80)
+  phone       String   @db.VarChar(32)
+  managerName String?  @db.VarChar(128)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, isPrimary])
+  @@map("tenant_branches")
+}
+
+model TenantOnboardingState {
+  id                 String                       @id @default(uuid()) @db.Uuid
+  tenantId           String                       @unique @db.Uuid
+  provisioningStatus OnboardingProvisioningStatus @default(PENDING_PROVISIONING)
+  completedStep      Int                          @default(6)
+  onboardedById      String?                      @db.Uuid
+  onboardedAt        DateTime                     @default(now()) @db.Timestamptz(6)
+  provisionedAt      DateTime?                    @db.Timestamptz(6)
+  failureReason      String?                      @db.Text
+  metadataJson       Json?
+  updatedAt          DateTime                     @updatedAt @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([provisioningStatus])
+  @@map("tenant_onboarding_states")
+}
+
+model TenantStatusHistory {
+  id             String       @id @default(uuid()) @db.Uuid
+  tenantId       String       @db.Uuid
+  previousStatus TenantStatus
+  newStatus      TenantStatus
+  reason         String       @db.Text
+  changedById    String?      @db.Uuid
+  changedByName  String       @db.VarChar(128)
+  changedAt      DateTime     @default(now()) @db.Timestamptz(6)
+
+  tenant    Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  changedBy PortalUser? @relation(fields: [changedById], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, changedAt(sort: Desc)])
+  @@map("tenant_status_history")
+}
+
+model ExternalAppTenantMapping {
+  id                      String    @id @default(uuid()) @db.Uuid
+  tenantId                String    @unique @db.Uuid
+  externalTenantId        String?   @unique @db.VarChar(128)
+  externalDefaultBranchId String?   @db.VarChar(128)
+  externalOwnerUserId     String?   @db.VarChar(128)
+  syncStatus              String    @default("PENDING") @db.VarChar(32)
+  entitlementVersion      Int       @default(1)
+  lastSyncedAt            DateTime? @db.Timestamptz(6)
+  lastSyncError           String?   @db.Text
+  createdAt               DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt               DateTime  @updatedAt @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@map("external_app_tenant_mappings")
+}
+
+// ============================================================================
+// D. SUBSCRIPTIONS, CONTRACT SNAPSHOTS, PRICING & LIFECYCLE
+// ============================================================================
+
+model Subscription {
+  id                   String             @id @default(uuid()) @db.Uuid
+  tenantId             String             @db.Uuid
+  planCode             PlanCode
+  planVersionId        String             @db.Uuid
+  status               SubscriptionStatus @default(ACTIVE)
+  billingCycle         BillingCycle
+  billingAnchorType    BillingAnchorType  @default(ANNIVERSARY)
+  currentPeriodStart   DateTime           @db.Date
+  currentPeriodEnd     DateTime           @db.Date
+  graceUntil           DateTime?          @db.Date
+  extraBranches        Int                @default(0)
+  contractMonthlyPaisa BigInt             @db.BigInt
+  customBasePricePaisa BigInt?            @db.BigInt
+  autoRenew            Boolean            @default(true)
+  manualHold           Boolean            @default(false)
+  isManualOverride     Boolean            @default(false)
+  manualOverrideReason String?            @db.Text
+  suspendedAt          DateTime?          @db.Timestamptz(6)
+  suspensionReason     String?            @db.Text
+  cancelledAt          DateTime?          @db.Timestamptz(6)
+  cancellationReason   String?            @db.Text
+  version              Int                @default(1)
+  createdById          String?            @db.Uuid
+  createdAt            DateTime           @default(now()) @db.Timestamptz(6)
+  updatedAt            DateTime           @updatedAt @db.Timestamptz(6)
+
+  tenant             Tenant                          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  planVersion        PlanVersion                     @relation(fields: [planVersionId], references: [id], onDelete: Restrict)
+  createdBy          PortalUser?                     @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  contractSnapshot   SubscriptionContractSnapshot?
+  priceHistory       SubscriptionPriceHistory[]
+  temporaryDiscounts SubscriptionTemporaryDiscount[]
+  scheduledChanges   SubscriptionScheduledChange[]
+  lifecycleHistory   SubscriptionLifecycleHistory[]
+  invoices           Invoice[]
+
+  @@index([tenantId, status])
+  @@index([status, currentPeriodEnd])
+  @@index([currentPeriodEnd])
+  @@map("subscriptions")
+}
+
+model SubscriptionContractSnapshot {
+  id                           String       @id @default(uuid()) @db.Uuid
+  subscriptionId               String       @unique @db.Uuid
+  tenantId                     String       @db.Uuid
+  planVersionId                String       @db.Uuid
+  planCode                     PlanCode
+  allowedModules               FeatureKey[]
+  maxBranches                  Int
+  maxStaff                     Int
+  maxDevices                   Int
+  agreedMonthlyPricePaisa      BigInt       @db.BigInt
+  agreedAnnualPricePaisa       BigInt       @db.BigInt
+  agreedSetupFeePaisa          BigInt       @db.BigInt
+  extraBranchMonthlyPricePaisa BigInt       @db.BigInt
+  setupFeeWaived               Boolean      @default(false)
+  snapshotAt                   DateTime     @default(now()) @db.Timestamptz(6)
+
+  subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  planVersion  PlanVersion  @relation(fields: [planVersionId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId])
+  @@map("subscription_contract_snapshots")
+}
+
+model SubscriptionPriceHistory {
+  id                String                       @id @default(uuid()) @db.Uuid
+  subscriptionId    String                       @db.Uuid
+  tenantId          String                       @db.Uuid
+  oldMonthlyPaisa   BigInt                       @db.BigInt
+  newMonthlyPaisa   BigInt                       @db.BigInt
+  deltaMonthlyPaisa BigInt                       @db.BigInt
+  billingCycle      BillingCycle
+  effectiveDate     DateTime                     @db.Date
+  timing            ChangeTiming
+  changeType        SubscriptionPriceHistoryType
+  reason            String                       @db.Text
+  actorId           String?                      @db.Uuid
+  actorName         String                       @db.VarChar(128)
+  approvedBy        String?                      @db.VarChar(128)
+  createdAt         DateTime                     @default(now()) @db.Timestamptz(6)
+
+  subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  actor        PortalUser?  @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([subscriptionId, createdAt(sort: Desc)])
+  @@index([tenantId, createdAt(sort: Desc)])
+  @@map("subscription_price_history")
+}
+
+model SubscriptionTemporaryDiscount {
+  id             String       @id @default(uuid()) @db.Uuid
+  subscriptionId String       @db.Uuid
+  tenantId       String       @db.Uuid
+  discountType   DiscountType
+  discountPaisa  BigInt       @db.BigInt
+  percentValue   Int?
+  startDate      DateTime     @db.Date
+  endDate        DateTime     @db.Date
+  isActive       Boolean      @default(true)
+  expiredAt      DateTime?    @db.Timestamptz(6)
+  removedAt      DateTime?    @db.Timestamptz(6)
+  removalReason  String?      @db.Text
+  reason         String       @db.Text
+  appliedById    String?      @db.Uuid
+  appliedByName  String       @db.VarChar(128)
+  createdAt      DateTime     @default(now()) @db.Timestamptz(6)
+
+  subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  appliedBy    PortalUser?  @relation(fields: [appliedById], references: [id], onDelete: SetNull)
+
+  @@index([subscriptionId, isActive])
+  @@index([endDate, isActive])
+  @@map("subscription_temporary_discounts")
+}
+
+model SubscriptionScheduledChange {
+  id                  String                @id @default(uuid()) @db.Uuid
+  subscriptionId      String                @db.Uuid
+  tenantId            String                @db.Uuid
+  changeKind          ScheduledChangeKind
+  targetPlanCode      PlanCode?
+  targetPlanVersionId String?               @db.Uuid
+  targetExtraBranches Int?
+  targetMonthlyPaisa  BigInt?               @db.BigInt
+  effectiveDate       DateTime              @db.Date
+  timing              ChangeTiming          @default(NEXT_RENEWAL)
+  status              ScheduledChangeStatus @default(PENDING)
+  reason              String                @db.Text
+  cancelledReason     String?               @db.Text
+  appliedAt           DateTime?             @db.Timestamptz(6)
+  createdAt           DateTime              @default(now()) @db.Timestamptz(6)
+  updatedAt           DateTime              @updatedAt @db.Timestamptz(6)
+
+  subscription      Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  tenant            Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  targetPlanVersion PlanVersion? @relation(fields: [targetPlanVersionId], references: [id], onDelete: Restrict)
+
+  @@index([subscriptionId, status])
+  @@index([effectiveDate, status])
+  @@map("subscription_scheduled_changes")
+}
+
+model SubscriptionLifecycleHistory {
+  id                 String                          @id @default(uuid()) @db.Uuid
+  subscriptionId     String                          @db.Uuid
+  tenantId           String                          @db.Uuid
+  action             SubscriptionLifecycleActionType
+  previousStatus     SubscriptionStatus
+  newStatus          SubscriptionStatus
+  previousPeriodEnd  DateTime?                       @db.Date
+  newPeriodEnd       DateTime?                       @db.Date
+  graceUntil         DateTime?                       @db.Date
+  manualHold         Boolean?
+  authorizedOverride Boolean                         @default(false)
+  reason             String                          @db.Text
+  actorId            String?                         @db.Uuid
+  actorName          String                          @db.VarChar(128)
+  createdAt          DateTime                        @default(now()) @db.Timestamptz(6)
+
+  subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  actor        PortalUser?  @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([subscriptionId, createdAt(sort: Desc)])
+  @@index([tenantId, createdAt(sort: Desc)])
+  @@map("subscription_lifecycle_history")
+}
+
+// ============================================================================
+// E. SAAS BILLING, IMMUTABLE INVOICING & ADJUSTMENTS
+// ============================================================================
+
+model Invoice {
+  id                       String         @id @default(uuid()) @db.Uuid
+  invoiceNumber            String         @unique @db.VarChar(48)
+  tenantId                 String         @db.Uuid
+  subscriptionId           String?        @db.Uuid
+  purpose                  InvoicePurpose
+  issueDate                DateTime       @db.Date
+  dueDate                  DateTime       @db.Date
+  periodStart              DateTime       @db.Date
+  periodEnd                DateTime       @db.Date
+  subtotalPaisa            BigInt         @db.BigInt
+  setupDiscountPaisa       BigInt         @default(0) @db.BigInt
+  subscriptionDiscountPaisa BigInt        @default(0) @db.BigInt
+  discountPaisa            BigInt         @default(0) @db.BigInt
+  setupTaxPaisa            BigInt         @default(0) @db.BigInt
+  subscriptionTaxPaisa     BigInt         @default(0) @db.BigInt
+  taxPaisa                 BigInt         @default(0) @db.BigInt
+  taxRatePercent           Int            @default(0)
+  isTaxInclusive           Boolean        @default(false)
+  // Immutable gross billed total; adjustments tracked via creditNotesTotalPaisa
+  grossTotalPaisa          BigInt         @db.BigInt
+  creditNotesTotalPaisa    BigInt         @default(0) @db.BigInt
+  paidAmountPaisa          BigInt         @default(0) @db.BigInt
+  setupFeeSettledPaisa     BigInt         @default(0) @db.BigInt
+  subscriptionSettledPaisa BigInt         @default(0) @db.BigInt
+  outstandingPaisa         BigInt         @db.BigInt
+  status                   InvoiceStatus  @default(ISSUED)
+  pricingSnapshotJson      Json?
+  idempotencyKey           String         @unique @db.VarChar(128)
+  voidedAt                 DateTime?      @db.Timestamptz(6)
+  voidReason               String?        @db.Text
+  voidedById               String?        @db.Uuid
+  version                  Int            @default(1)
+  createdById              String?        @db.Uuid
+  createdAt                DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt                DateTime       @updatedAt @db.Timestamptz(6)
+
+  tenant            Tenant                     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  subscription      Subscription?              @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  createdBy         PortalUser?                @relation("InvoiceCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  voidedBy          PortalUser?                @relation("InvoiceVoider", fields: [voidedById], references: [id], onDelete: SetNull)
+  lines             InvoiceLine[]
+  allocations       InvoiceAllocation[]
+  creditNotes       CreditNote[]
+  adjustmentHistory InvoiceAdjustmentHistory[]
+  advanceEntries    CustomerAdvanceEntry[]
+  refunds           RefundRecord[]
+
+  // Note: Partial unique index for renewal deduplication (WHERE status <> 'VOIDED')
+  // is enforced in SQL migration: idx_invoices_renewal_natural_key.
+  @@index([tenantId, status])
+  @@index([dueDate, status])
+  @@index([issueDate])
+  @@index([tenantId, purpose, periodStart, periodEnd])
+  @@map("invoices")
+}
+
+model InvoiceLine {
+  id             String             @id @default(uuid()) @db.Uuid
+  invoiceId      String             @db.Uuid
+  lineOrder      Int
+  description    String             @db.Text
+  purpose        InvoiceLinePurpose
+  quantity       Int
+  unitPricePaisa BigInt             @db.BigInt
+  subtotalPaisa  BigInt             @db.BigInt
+  discountPaisa  BigInt             @default(0) @db.BigInt
+  taxPaisa       BigInt             @default(0) @db.BigInt
+  settledPaisa   BigInt             @default(0) @db.BigInt
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@unique([invoiceId, lineOrder])
+  @@index([invoiceId])
+  @@map("invoice_lines")
+}
+
+// Unified allocation ledger linking cleared payments / consumed advances / credit notes
+// onto invoices with deterministic SETUP_FIRST component breakdown.
+model InvoiceAllocation {
+  id                String               @id @default(uuid()) @db.Uuid
+  invoiceId         String               @db.Uuid
+  paymentId         String?              @db.Uuid
+  advanceEntryId    String?              @db.Uuid
+  creditNoteId      String?              @db.Uuid
+  tenantId          String               @db.Uuid
+  sourceType        AllocationSourceType
+  amountPaisa       BigInt               @db.BigInt
+  setupFeePaisa     BigInt               @default(0) @db.BigInt
+  subscriptionPaisa BigInt               @default(0) @db.BigInt
+  extraBranchPaisa  BigInt               @default(0) @db.BigInt
+  allocatedAt       DateTime             @db.Date
+  createdAt         DateTime             @default(now()) @db.Timestamptz(6)
+
+  invoice      Invoice               @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  payment      Payment?              @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  advanceEntry CustomerAdvanceEntry? @relation(fields: [advanceEntryId], references: [id], onDelete: Restrict)
+  creditNote   CreditNote?           @relation(fields: [creditNoteId], references: [id], onDelete: Restrict)
+  tenant       Tenant                @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@index([invoiceId])
+  @@index([paymentId])
+  @@index([tenantId])
+  @@map("invoice_allocations")
+}
+
+model CreditNote {
+  id               String                   @id @default(uuid()) @db.Uuid
+  creditNoteNumber String                   @unique @db.VarChar(48)
+  invoiceId        String                   @db.Uuid
+  tenantId         String                   @db.Uuid
+  amountPaisa      BigInt                   @db.BigInt
+  targetPurpose    AdjustmentTargetPurpose?
+  reason           String                   @db.Text
+  issuedAt         DateTime                 @db.Date
+  issuedById       String?                  @db.Uuid
+  issuedByName     String                   @db.VarChar(128)
+  createdAt        DateTime                 @default(now()) @db.Timestamptz(6)
+
+  invoice     Invoice             @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  tenant      Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  issuedBy    PortalUser?         @relation(fields: [issuedById], references: [id], onDelete: SetNull)
+  allocations InvoiceAllocation[]
+
+  @@index([invoiceId])
+  @@index([tenantId, issuedAt])
+  @@map("credit_notes")
+}
+
+model InvoiceAdjustmentHistory {
+  id                       String                @id @default(uuid()) @db.Uuid
+  invoiceId                String                @db.Uuid
+  tenantId                 String                @db.Uuid
+  adjustmentType           InvoiceAdjustmentType
+  previousOutstandingPaisa BigInt                @db.BigInt
+  newOutstandingPaisa      BigInt                @db.BigInt
+  amountPaisa              BigInt                @db.BigInt
+  reason                   String                @db.Text
+  actorId                  String?               @db.Uuid
+  actorName                String                @db.VarChar(128)
+  createdAt                DateTime              @default(now()) @db.Timestamptz(6)
+
+  invoice Invoice     @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  tenant  Tenant      @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  actor   PortalUser? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([invoiceId, createdAt(sort: Desc)])
+  @@map("invoice_adjustment_history")
+}
+
+// ============================================================================
+// F. COLLECTIONS, PROOFS, CUSTOMER KHATA ADVANCES, REFUNDS & REVERSALS
+// ============================================================================
+
+model Payment {
+  id                  String        @id @default(uuid()) @db.Uuid
+  receiptNumber       String        @unique @db.VarChar(48)
+  tenantId            String        @db.Uuid
+  accountId           String        @db.Uuid
+  amountPaisa         BigInt        @db.BigInt
+  refundedAmountPaisa BigInt        @default(0) @db.BigInt
+  paymentDate         DateTime      @db.Date
+  method              PaymentMethod
+  referenceNumber     String        @db.VarChar(128)
+  proofId             String?       @unique @db.Uuid
+  status              PaymentStatus @default(CLEARED)
+  isAdvanceDeposit    Boolean       @default(false)
+  notes               String?       @db.Text
+  idempotencyKey      String?       @unique @db.VarChar(128)
+  clearedAt           DateTime?     @db.Timestamptz(6)
+  createdById         String?       @db.Uuid
+  version             Int           @default(1)
+  createdAt           DateTime      @default(now()) @db.Timestamptz(6)
+  updatedAt           DateTime      @updatedAt @db.Timestamptz(6)
+
+  tenant         Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  account        PaymentAccount         @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  proof          PaymentProof?          @relation(fields: [proofId], references: [id], onDelete: SetNull)
+  createdBy      PortalUser?            @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  allocations    InvoiceAllocation[]
+  advanceEntries CustomerAdvanceEntry[]
+  refunds        RefundRecord[]
+  reversal       PaymentReversal?
+
+  // Note: Partial unique index (account_id, reference_number) WHERE status <> 'REVERSED'
+  // is enforced in SQL migration: idx_payments_account_ref_active.
+  @@index([tenantId, paymentDate])
+  @@index([accountId, referenceNumber])
+  @@index([status, paymentDate])
+  @@map("payments")
+}
+
+model PaymentProof {
+  id                String             @id @default(uuid()) @db.Uuid
+  tenantId          String             @db.Uuid
+  claimedAmountPaisa BigInt            @db.BigInt
+  bankName          String             @db.VarChar(120)
+  referenceNumber   String             @db.VarChar(128)
+  slipUrl           String             @db.Text
+  submittedAt       DateTime           @default(now()) @db.Timestamptz(6)
+  status            PaymentProofStatus @default(PENDING_VERIFICATION)
+  verifiedAccountId String?            @db.Uuid
+  verifiedAt        DateTime?          @db.Timestamptz(6)
+  verifiedById      String?            @db.Uuid
+  verifiedByName    String?            @db.VarChar(128)
+  rejectionReason   String?            @db.Text
+  rejectedAt        DateTime?          @db.Timestamptz(6)
+  rejectedById      String?            @db.Uuid
+  createdAt         DateTime           @default(now()) @db.Timestamptz(6)
+  updatedAt         DateTime           @updatedAt @db.Timestamptz(6)
+
+  tenant          Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  verifiedAccount PaymentAccount? @relation(fields: [verifiedAccountId], references: [id], onDelete: SetNull)
+  verifiedBy      PortalUser?     @relation("ProofVerifier", fields: [verifiedById], references: [id], onDelete: SetNull)
+  rejectedBy      PortalUser?     @relation("ProofRejector", fields: [rejectedById], references: [id], onDelete: SetNull)
+  createdPayment  Payment?
+
+  @@index([status, submittedAt(sort: Desc)])
+  @@index([tenantId])
+  @@map("payment_proofs")
+}
+
+model CustomerAdvanceAccount {
+  id                    String   @id @default(uuid()) @db.Uuid
+  tenantId              String   @unique @db.Uuid
+  unappliedBalancePaisa BigInt   @default(0) @db.BigInt
+  version               Int      @default(1)
+  createdAt             DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt             DateTime @updatedAt @db.Timestamptz(6)
+
+  tenant  Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  entries CustomerAdvanceEntry[]
+
+  @@map("customer_advance_accounts")
+}
+
+model CustomerAdvanceEntry {
+  id                String           @id @default(uuid()) @db.Uuid
+  advanceAccountId  String           @db.Uuid
+  tenantId          String           @db.Uuid
+  entryType         AdvanceEntryType
+  paymentId         String?          @db.Uuid
+  invoiceId         String?          @db.Uuid
+  refundId          String?          @db.Uuid
+  amountPaisa       BigInt           @db.BigInt
+  balanceAfterPaisa BigInt           @db.BigInt
+  description       String           @db.Text
+  entryDate         DateTime         @db.Date
+  createdAt         DateTime         @default(now()) @db.Timestamptz(6)
+
+  advanceAccount CustomerAdvanceAccount @relation(fields: [advanceAccountId], references: [id], onDelete: Restrict)
+  tenant         Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  payment        Payment?               @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  invoice        Invoice?               @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  refund         RefundRecord?          @relation(fields: [refundId], references: [id], onDelete: Restrict)
+  allocations    InvoiceAllocation[]
+
+  @@index([tenantId, entryDate])
+  @@index([advanceAccountId, createdAt])
+  @@map("customer_advance_entries")
+}
+
+model RefundRecord {
+  id           String     @id @default(uuid()) @db.Uuid
+  refundNumber String     @unique @db.VarChar(48)
+  tenantId     String     @db.Uuid
+  accountId    String     @db.Uuid
+  refundType   RefundType
+  paymentId    String?    @db.Uuid
+  invoiceId    String?    @db.Uuid
+  amountPaisa  BigInt     @db.BigInt
+  reason       String     @db.Text
+  refundDate   DateTime   @db.Date
+  actorId      String?    @db.Uuid
+  actorName    String     @db.VarChar(128)
+  createdAt    DateTime   @default(now()) @db.Timestamptz(6)
+
+  tenant         Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  account        PaymentAccount         @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  payment        Payment?               @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  invoice        Invoice?               @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  actor          PortalUser?            @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  advanceEntries CustomerAdvanceEntry[]
+
+  @@index([tenantId, refundDate])
+  @@index([paymentId])
+  @@index([invoiceId])
+  @@map("refund_records")
+}
+
+model PaymentReversal {
+  id             String   @id @default(uuid()) @db.Uuid
+  paymentId      String   @unique @db.Uuid
+  tenantId       String   @db.Uuid
+  accountId      String   @db.Uuid
+  reversalNumber String   @unique @db.VarChar(48)
+  amountPaisa    BigInt   @db.BigInt
+  reason         String   @db.Text
+  reversedDate   DateTime @db.Date
+  actorId        String?  @db.Uuid
+  actorName      String   @db.VarChar(128)
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+
+  payment Payment        @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  tenant  Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  account PaymentAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  actor   PortalUser?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, reversedDate])
+  @@map("payment_reversals")
+}
+
+// ============================================================================
+// G. COMPANY PAYMENT ACCOUNTS & ASSET-BASED DOUBLE-ENTRY LEDGERS
+// ============================================================================
+
+model PaymentAccount {
+  id                  String      @id @default(uuid()) @db.Uuid
+  name                String      @unique @db.VarChar(128)
+  accountType         AccountType
+  accountNumberMasked String      @db.VarChar(64)
+  bankName            String?     @db.VarChar(120)
+  openingBalancePaisa BigInt      @default(0) @db.BigInt
+  balancePaisa        BigInt      @default(0) @db.BigInt
+  currency            String      @default("PKR") @db.VarChar(3)
+  isActive            Boolean     @default(true)
+  deactivationReason  String?     @db.Text
+  version             Int         @default(1)
+  createdById         String?     @db.Uuid
+  createdAt           DateTime    @default(now()) @db.Timestamptz(6)
+  updatedAt           DateTime    @updatedAt @db.Timestamptz(6)
+
+  createdBy          PortalUser?               @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  defaultForSettings SystemSettings[]
+  payments           Payment[]
+  verifiedProofs     PaymentProof[]
+  refunds            RefundRecord[]
+  reversals          PaymentReversal[]
+  ledgerEntries      AccountLedgerEntry[]
+  transfersOut       InternalAccountTransfer[] @relation("TransferSourceAccount")
+  transfersIn        InternalAccountTransfer[] @relation("TransferDestinationAccount")
+
+  @@index([accountType, isActive])
+  @@map("payment_accounts")
+}
+
+// Non-destructive historical asset ledger:
+// DEBIT = Money In (increases asset balance), CREDIT = Money Out (decreases asset balance).
+model AccountLedgerEntry {
+  id                String                     @id @default(uuid()) @db.Uuid
+  accountId         String                     @db.Uuid
+  entryType         LedgerDirection
+  amountPaisa       BigInt                     @db.BigInt
+  balanceAfterPaisa BigInt                     @db.BigInt
+  referenceType     AccountLedgerReferenceType
+  referenceId       String                     @db.VarChar(128)
+  description       String                     @db.Text
+  postedAt          DateTime                   @db.Date
+  actorId           String?                    @db.Uuid
+  actorName         String                     @db.VarChar(128)
+  createdAt         DateTime                   @default(now()) @db.Timestamptz(6)
+
+  account PaymentAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  actor   PortalUser?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([accountId, postedAt, createdAt])
+  @@index([referenceType, referenceId])
+  @@map("account_ledger_entries")
+}
+
+model InternalAccountTransfer {
+  id             String   @id @default(uuid()) @db.Uuid
+  transferNumber String   @unique @db.VarChar(48)
+  fromAccountId  String   @db.Uuid
+  toAccountId    String   @db.Uuid
+  amountPaisa    BigInt   @db.BigInt
+  reason         String   @db.Text
+  transferredAt  DateTime @db.Date
+  actorId        String?  @db.Uuid
+  actorName      String   @db.VarChar(128)
+  idempotencyKey String?  @unique @db.VarChar(128)
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+
+  fromAccount PaymentAccount @relation("TransferSourceAccount", fields: [fromAccountId], references: [id], onDelete: Restrict)
+  toAccount   PaymentAccount @relation("TransferDestinationAccount", fields: [toAccountId], references: [id], onDelete: Restrict)
+  actor       PortalUser?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([fromAccountId, transferredAt])
+  @@index([toAccountId, transferredAt])
+  @@map("internal_account_transfers")
+}
+
+// ============================================================================
+// H. INFRASTRUCTURE PROVIDERS, HOSTING ENVIRONMENTS & SALON DOMAINS
+// ============================================================================
+
+model InfrastructureProvider {
+  id                 String                   @id @default(uuid()) @db.Uuid
+  name               String                   @unique @db.VarChar(120)
+  providerType       ProviderType
+  roles              ProviderRole[]
+  accountLabel       String                   @db.VarChar(120)
+  environmentScope   String                   @db.VarChar(32)
+  status             ProviderConnectionStatus @default(NOT_CONNECTED)
+  apiEndpoint        String                   @db.VarChar(255)
+  configMetadataJson Json                     @default("{}")
+  credentialVaultRef String?                  @db.VarChar(255) // Opaque KMS/Vault reference ONLY; never store plaintext keys
+  lastVerifiedAt     DateTime?                @db.Timestamptz(6)
+  lastError          String?                  @db.Text
+  createdAt          DateTime                 @default(now()) @db.Timestamptz(6)
+  updatedAt          DateTime                 @updatedAt @db.Timestamptz(6)
+
+  hostingEnvironments HostingEnvironment[]
+  salonDomains        SalonDomainMapping[]
+
+  @@map("infrastructure_providers")
+}
+
+model HostingEnvironment {
+  id                  String                  @id @default(uuid()) @db.Uuid
+  name                String                  @unique @db.VarChar(120)
+  environmentType     EnvironmentType
+  providerId          String                  @db.Uuid
+  deploymentReference String                  @db.VarChar(120)
+  healthStatus        EnvironmentHealthStatus @default(HEALTHY)
+  region              String                  @db.VarChar(80)
+  primaryHostname     String                  @db.VarChar(255)
+  tenantCount         Int                     @default(0)
+  lastDeployedAt      DateTime?               @db.Timestamptz(6)
+  notes               String?                 @db.Text
+  createdAt           DateTime                @default(now()) @db.Timestamptz(6)
+  updatedAt           DateTime                @updatedAt @db.Timestamptz(6)
+
+  provider     InfrastructureProvider @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  salonDomains SalonDomainMapping[]
+
+  @@map("hosting_environments")
+}
+
+model SalonDomainMapping {
+  id                     String                   @id @default(uuid()) @db.Uuid
+  tenantId               String                   @db.Uuid
+  domain                 String                   @unique @db.VarChar(255)
+  domainType             DomainType
+  isPrimary              Boolean                  @default(false)
+  verificationStatus     DomainVerificationStatus @default(PENDING_DNS)
+  expectedDnsRecordsJson Json                     @default("[]")
+  sslStatus              SslStatus                @default(PENDING_ISSUANCE)
+  lifecycleStatus        DomainLifecycleStatus    @default(ACTIVE)
+  providerId             String?                  @db.Uuid
+  hostingEnvironmentId   String?                  @db.Uuid
+  lastVerifiedAt         DateTime?                @db.Timestamptz(6)
+  verifiedAt             DateTime?                @db.Timestamptz(6)
+  sslIssuedAt            DateTime?                @db.Timestamptz(6)
+  sslExpiresAt           DateTime?                @db.Timestamptz(6)
+  suspendedAt            DateTime?                @db.Timestamptz(6)
+  suspensionReason       String?                  @db.Text
+  notes                  String?                  @db.Text
+  createdAt              DateTime                 @default(now()) @db.Timestamptz(6)
+  updatedAt              DateTime                 @updatedAt @db.Timestamptz(6)
+
+  tenant             Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  provider           InfrastructureProvider? @relation(fields: [providerId], references: [id], onDelete: SetNull)
+  hostingEnvironment HostingEnvironment?     @relation(fields: [hostingEnvironmentId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, isPrimary])
+  @@index([verificationStatus, lifecycleStatus])
+  @@map("salon_domain_mappings")
+}
+
+model InfrastructureActivityLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  category    String   @db.VarChar(48)
+  action      String   @db.VarChar(80)
+  target      String   @db.VarChar(160)
+  actorId     String?  @db.Uuid
+  actorName   String   @db.VarChar(128)
+  status      String   @db.VarChar(24)
+  detailsJson Json     @default("{}")
+  timestamp   DateTime @default(now()) @db.Timestamptz(6)
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+
+  actor PortalUser? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([category, timestamp(sort: Desc)])
+  @@map("infrastructure_activity_logs")
+}
+
+// ============================================================================
+// I. SYSTEM INTEGRATION FOUNDATION (OUTBOX, IDEMPOTENCY & DELIVERY TRACKING)
+// ============================================================================
+
+model TransactionalOutboxEvent {
+  id            String               @id @default(uuid()) @db.Uuid
+  aggregateType String               @db.VarChar(64)
+  aggregateId   String               @db.VarChar(128)
+  eventType     String               @db.VarChar(100)
+  targetSystem  String               @default("SALON_OPERATIONS_APP") @db.VarChar(64)
+  payloadJson   Json
+  status        OutboxDeliveryStatus @default(PENDING)
+  attempts      Int                  @default(0)
+  maxAttempts   Int                  @default(5)
+  nextRetryAt   DateTime?            @db.Timestamptz(6)
+  lastError     String?              @db.Text
+  deliveredAt   DateTime?            @db.Timestamptz(6)
+  correlationId String?              @db.VarChar(64)
+  createdAt     DateTime             @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime             @updatedAt @db.Timestamptz(6)
+
+  deliveryLogs IntegrationDeliveryLog[]
+
+  @@index([status, nextRetryAt])
+  @@index([aggregateType, aggregateId])
+  @@map("transactional_outbox_events")
+}
+
+model IdempotencyRecord {
+  id               String            @id @default(uuid()) @db.Uuid
+  idempotencyKey   String            @unique @db.VarChar(128)
+  scope            String            @db.VarChar(80)
+  actorId          String?           @db.Uuid
+  requestHash      String            @db.VarChar(128)
+  status           IdempotencyStatus @default(IN_PROGRESS)
+  responseStatus   Int?
+  responseBodyJson Json?
+  expiresAt        DateTime          @db.Timestamptz(6)
+  createdAt        DateTime          @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime          @updatedAt @db.Timestamptz(6)
+
+  @@index([expiresAt])
+  @@index([scope, actorId])
+  @@map("idempotency_records")
+}
+
+model IntegrationDeliveryLog {
+  id                  String   @id @default(uuid()) @db.Uuid
+  outboxEventId       String   @db.Uuid
+  attemptNumber       Int
+  endpoint            String   @db.VarChar(255)
+  httpStatus          Int?
+  requestSummaryJson  Json?
+  responseSummaryJson Json?
+  errorMessage        String?  @db.Text
+  durationMs          Int?
+  attemptedAt         DateTime @default(now()) @db.Timestamptz(6)
+
+  outboxEvent TransactionalOutboxEvent @relation(fields: [outboxEventId], references: [id], onDelete: Cascade)
+
+  @@index([outboxEventId, attemptNumber])
+  @@map("integration_delivery_logs")
+}
