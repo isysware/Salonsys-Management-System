@@ -15,6 +15,16 @@ import { createRbacRouter } from './modules/rbac/rbac.routes.js';
 import { createUsersRouter } from './modules/users/users.routes.js';
 import { createSettingsRouter } from './modules/settings/settings.routes.js';
 import { createAuditRouter } from './modules/audit/audit.routes.js';
+import { createPlansRouter } from './modules/plans/plans.routes.js';
+import { createTenantsRouter } from './modules/tenants/tenants.routes.js';
+import { createSubscriptionsRouter } from './modules/subscriptions/subscriptions.routes.js';
+import { createIntegrationRouter } from './modules/integration/integration.routes.js';
+import { createInvoicesRouter } from './modules/billing/invoices.routes.js';
+import { createPaymentsRouter } from './modules/collections/payments.routes.js';
+import { createPaymentProofsRouter } from './modules/collections/proofs.routes.js';
+import { createRefundsRouter } from './modules/reconciliation/refunds.routes.js';
+import { createClientsLedgerRouter } from './modules/reconciliation/clients.routes.js';
+import { createAccountsRouter } from './modules/accounts/accounts.routes.js';
 
 export interface CreateAppOptions {
   dbProbe?: DatabaseHealthProbe;
@@ -54,6 +64,24 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use('/api/v1/users', createUsersRouter(prisma, options.authHooks));
   app.use('/api/v1/settings', createSettingsRouter(prisma));
   app.use('/api/v1', createAuditRouter(prisma));
+
+  // Step 3 Plans, Tenants, Onboarding, Subscriptions & Integration Foundation Routes
+  app.use('/api/v1/plans', createPlansRouter(prisma));
+  app.use('/api/v1/tenants', createTenantsRouter(prisma));
+  app.use('/api/v1/subscriptions', createSubscriptionsRouter(prisma));
+  app.use('/api/v1/integration', createIntegrationRouter(prisma));
+
+  // Step 4 Billing, Collections, Proof Verification, Khata, Refunds, Reversals & Accounts Routes
+  app.use('/api/v1/invoices', createInvoicesRouter(prisma));
+  app.use('/api/v1/payments', createPaymentsRouter(prisma));
+  app.use(
+    '/api/v1/payment-proofs',
+    express.json({ limit: '8mb' }),
+    createPaymentProofsRouter(prisma)
+  );
+  app.use('/api/v1/refunds', createRefundsRouter(prisma));
+  app.use('/api/v1/clients', createClientsLedgerRouter(prisma));
+  app.use('/api/v1/accounts', createAccountsRouter(prisma));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

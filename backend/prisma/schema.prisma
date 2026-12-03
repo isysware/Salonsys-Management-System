@@ -122,6 +122,7 @@ enum OnboardingProvisioningStatus {
   PENDING_PROVISIONING
   PROVISIONED
   FAILED
+  ABANDONED
 }
 
 enum BillingCycle {
@@ -269,6 +270,18 @@ enum RefundType {
   PAYMENT_REFUND
   INVOICE_REFUND
   ADVANCE_REFUND
+}
+
+enum RefundStatus {
+  PENDING_APPROVAL
+  DISBURSED
+  REJECTED
+}
+
+enum BatchRenewalRunStatus {
+  COMPLETED
+  PARTIAL_FAILURE
+  FAILED
 }
 
 enum AccountType {
@@ -773,6 +786,7 @@ model PlanDraftVersion {
   allowedModules               FeatureKey[]
   effectiveFrom                DateTime     @db.Date
   changeReason                 String       @default("") @db.Text
+  version                      Int          @default(1)
   updatedById                  String?      @db.Uuid
   createdAt                    DateTime     @default(now()) @db.Timestamptz(6)
   updatedAt                    DateTime     @updatedAt @db.Timestamptz(6)
@@ -928,17 +942,22 @@ model TenantBranch {
 
 model TenantOnboardingState {
   id                 String                       @id @default(uuid()) @db.Uuid
-  tenantId           String                       @unique @db.Uuid
+  tenantId           String?                      @unique @db.Uuid
   provisioningStatus OnboardingProvisioningStatus @default(PENDING_PROVISIONING)
+  currentStage       Int                          @default(1)
   completedStep      Int                          @default(6)
+  idempotencyKey     String?                      @unique @db.VarChar(128)
   onboardedById      String?                      @db.Uuid
   onboardedAt        DateTime                     @default(now()) @db.Timestamptz(6)
   provisionedAt      DateTime?                    @db.Timestamptz(6)
   failureReason      String?                      @db.Text
+  draftPayloadJson   Json?
+  stageHistoryJson   Json                         @default("[]")
   metadataJson       Json?
+  createdAt          DateTime                     @default(now()) @db.Timestamptz(6)
   updatedAt          DateTime                     @updatedAt @db.Timestamptz(6)
 
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@index([provisioningStatus])
   @@map("tenant_onboarding_states")
@@ -1118,10 +1137,11 @@ model SubscriptionScheduledChange {
   status              ScheduledChangeStatus @default(PENDING)
   reason              String                @db.Text
   cancelledReason     String?               @db.Text
+  createdById         String?               @db.Uuid
+  createdByName       String?               @db.VarChar(128)
   appliedAt           DateTime?             @db.Timestamptz(6)
   createdAt           DateTime              @default(now()) @db.Timestamptz(6)
   updatedAt           DateTime              @updatedAt @db.Timestamptz(6)
-
   subscription      Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
   tenant            Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   targetPlanVersion PlanVersion? @relation(fields: [targetPlanVersionId], references: [id], onDelete: Restrict)
@@ -1190,6 +1210,8 @@ model Invoice {
   status                   InvoiceStatus  @default(ISSUED)
   pricingSnapshotJson      Json?
   idempotencyKey           String         @unique @db.VarChar(128)
+  replacesInvoiceId        String?        @db.Uuid
+  extraBranchesPaisa       BigInt         @default(0) @db.BigInt
   voidedAt                 DateTime?      @db.Timestamptz(6)
   voidReason               String?        @db.Text
   voidedById               String?        @db.Uuid
@@ -1200,6 +1222,8 @@ model Invoice {
 
   tenant            Tenant                     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   subscription      Subscription?              @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  replacesInvoice   Invoice?                   @relation("InvoiceReplacement", fields: [replacesInvoiceId], references: [id], onDelete: SetNull)
+  replacedByInvoices Invoice[]                 @relation("InvoiceReplacement")
   createdBy         PortalUser?                @relation("InvoiceCreator", fields: [createdById], references: [id], onDelete: SetNull)
   voidedBy          PortalUser?                @relation("InvoiceVoider", fields: [voidedById], references: [id], onDelete: SetNull)
   lines             InvoiceLine[]
@@ -1252,6 +1276,10 @@ model InvoiceAllocation {
   setupFeePaisa     BigInt               @default(0) @db.BigInt
   subscriptionPaisa BigInt               @default(0) @db.BigInt
   extraBranchPaisa  BigInt               @default(0) @db.BigInt
+  unwoundAmountPaisa BigInt              @default(0) @db.BigInt
+  isReversed        Boolean              @default(false)
+  reversedAt        DateTime?            @db.Timestamptz(6)
+  reversedReason    String?              @db.Text
   allocatedAt       DateTime             @db.Date
   createdAt         DateTime             @default(now()) @db.Timestamptz(6)
 
@@ -1311,6 +1339,28 @@ model InvoiceAdjustmentHistory {
   @@map("invoice_adjustment_history")
 }
 
+model BillingBatchRun {
+  id                    String                @id @default(uuid()) @db.Uuid
+  runKey                String                @unique @db.VarChar(64)
+  idempotencyKey        String?               @unique @db.VarChar(128)
+  leadTimeDays          Int
+  asOfDate              DateTime              @db.Date
+  status                BatchRenewalRunStatus
+  totalEvaluated        Int
+  createdCount          Int
+  skippedCount          Int
+  alreadyGeneratedCount Int
+  failedCount           Int
+  outcomesJson          Json
+  triggeredById         String?               @db.Uuid
+  triggeredByName       String                @db.VarChar(128)
+  createdAt             DateTime              @default(now()) @db.Timestamptz(6)
+  completedAt           DateTime              @default(now()) @db.Timestamptz(6)
+
+  @@index([createdAt(sort: Desc)])
+  @@map("billing_batch_runs")
+}
+
 // ============================================================================
 // F. COLLECTIONS, PROOFS, CUSTOMER KHATA ADVANCES, REFUNDS & REVERSALS
 // ============================================================================
@@ -1360,6 +1410,12 @@ model PaymentProof {
   bankName          String             @db.VarChar(120)
   referenceNumber   String             @db.VarChar(128)
   slipUrl           String             @db.Text
+  storageDriver     String?            @db.VarChar(32)
+  storageKey        String?            @db.VarChar(255)
+  originalFileName  String?            @db.VarChar(255)
+  mimeType          String?            @db.VarChar(80)
+  fileSizeBytes     Int?
+  fileSha256        String?            @db.VarChar(64)
   submittedAt       DateTime           @default(now()) @db.Timestamptz(6)
   status            PaymentProofStatus @default(PENDING_VERIFICATION)
   verifiedAccountId String?            @db.Uuid
@@ -1380,6 +1436,7 @@ model PaymentProof {
 
   @@index([status, submittedAt(sort: Desc)])
   @@index([tenantId])
+  @@index([tenantId, fileSha256])
   @@map("payment_proofs")
 }
 
@@ -1424,19 +1481,26 @@ model CustomerAdvanceEntry {
 }
 
 model RefundRecord {
-  id           String     @id @default(uuid()) @db.Uuid
-  refundNumber String     @unique @db.VarChar(48)
-  tenantId     String     @db.Uuid
-  accountId    String     @db.Uuid
-  refundType   RefundType
-  paymentId    String?    @db.Uuid
-  invoiceId    String?    @db.Uuid
-  amountPaisa  BigInt     @db.BigInt
-  reason       String     @db.Text
-  refundDate   DateTime   @db.Date
-  actorId      String?    @db.Uuid
-  actorName    String     @db.VarChar(128)
-  createdAt    DateTime   @default(now()) @db.Timestamptz(6)
+  id             String       @id @default(uuid()) @db.Uuid
+  refundNumber   String       @unique @db.VarChar(48)
+  tenantId       String       @db.Uuid
+  accountId      String       @db.Uuid
+  refundType     RefundType
+  status         RefundStatus @default(DISBURSED)
+  paymentId      String?      @db.Uuid
+  invoiceId      String?      @db.Uuid
+  amountPaisa    BigInt       @db.BigInt
+  reason         String       @db.Text
+  refundDate     DateTime     @db.Date
+  actorId        String?      @db.Uuid
+  actorName      String       @db.VarChar(128)
+  approvedById   String?      @db.Uuid
+  approvedByName String?      @db.VarChar(128)
+  approvedAt     DateTime?    @db.Timestamptz(6)
+  rejectedReason String?      @db.Text
+  rejectedAt     DateTime?    @db.Timestamptz(6)
+  idempotencyKey String?      @unique @db.VarChar(128)
+  createdAt      DateTime     @default(now()) @db.Timestamptz(6)
 
   tenant         Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   account        PaymentAccount         @relation(fields: [accountId], references: [id], onDelete: Restrict)

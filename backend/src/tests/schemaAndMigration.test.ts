@@ -10,9 +10,9 @@ const migrationSql = fs.readFileSync(
 );
 
 describe('Prisma Schema & Initial PostgreSQL Migration Verification', () => {
-  it('defines all 51 domain models across Sections A–I (48 Step 1 + 3 Step 2 dynamic RBAC) without archived accounting models', () => {
+  it('defines all 52 domain models across Sections A–I (48 Step 1 + 3 Step 2 dynamic RBAC + 1 Step 4 batch run) without archived accounting models', () => {
     const modelMatches = [...schemaContent.matchAll(/^model\s+(\w+)\s+\{/gm)].map((m) => m[1]);
-    expect(modelMatches.length).toBe(51);
+    expect(modelMatches.length).toBe(52);
 
     const requiredModels = [
       'Role',
@@ -50,6 +50,7 @@ describe('Prisma Schema & Initial PostgreSQL Migration Verification', () => {
       'InvoiceAllocation',
       'CreditNote',
       'InvoiceAdjustmentHistory',
+      'BillingBatchRun',
       'Payment',
       'PaymentProof',
       'CustomerAdvanceAccount',

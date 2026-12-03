@@ -1,6 +1,6 @@
 # SalonSys SaaS Platform Portal — Backend API Implementation Sequence (Steps 1–5)
 
-This roadmap sequences remaining backend work strictly after **Step 1 (Foundation & Schema)**. Business APIs listed under Steps 2–5 are **NOT implemented yet**.
+This roadmap sequences backend work across **Steps 1–5**. **Steps 1–4 are completed**, while **Step 5 remains intentionally deferred**. Every task MUST comply with [`../DEVELOPMENT_RULES.md`](../DEVELOPMENT_RULES.md).
 
 ---
 
@@ -29,25 +29,25 @@ This roadmap sequences remaining backend work strictly after **Step 1 (Foundatio
 
 ---
 
-## Step 3 — Plans Catalogue, Tenant Onboarding & Subscription Lifecycle APIs
+## Step 3 (Completed) — Plans Catalogue, Tenant Onboarding & Subscription Lifecycle APIs
 1. **Plans & Versioning (`/api/v1/plans/*`):**
-   - Draft creation/editing/discard (`PlanDraftVersion`), 20-feature entitlement flags, provisional quota limits, atomic `publish` to immutable `PlanVersion`, plan archiving (`ARCHIVE_PLAN_FOR_NEW_SIGNUPS`), and bulk price migration.
-2. **Tenants & 6-Step Onboarding (`/api/v1/tenants/*`):**
-   - Atomic `POST /api/v1/tenants/onboard` transaction (fixing frontend `CALENDAR_MONTH` anchor & `systemSettings` tax rate disconnect).
-   - Store `ExternalAppTenantMapping` and emit `TransactionalOutboxEvent` (`tenant.provisioned`) without calling external app yet.
+   - Full plans directory, feature catalog (`20` keys), version history, `PlanDraftVersion` create/edit/compare/discard, atomic row-locked `publish` preserving existing `PlanVersion` contracts and strict `BASIC` 1-branch / zero extra-branch invariant, archive/unarchive, and audit logging.
+2. **Tenants & Staged/Atomic Onboarding (`/api/v1/tenants/*`):**
+   - Idempotent atomic `POST /api/v1/tenants/onboard` and 5-stage + review/complete persisted onboarding (`/onboarding/start`, `/:onboardingId`, `/:onboardingId/stage`, `/:onboardingId/complete`, `/:onboardingId/retry`, `/:onboardingId/abandon`, `/:onboardingId/history`), tenant directory/detail/update/lifecycle status, owner management, branch CRUD enforcing `maxBranches` quota & single-primary invariant, SaaS entitlement resolver, and tenant audit history.
+   - Emits `TransactionalOutboxEvent` (`tenant.provisioned`, `tenant.status_changed`, `subscription.*`) and manages `ExternalAppTenantMapping` without modifying `E:\Salon SAAS Final Software`.
 3. **Subscriptions & Lifecycle (`/api/v1/subscriptions/*`):**
-   - Lifecycle transitions (`GRANT_GRACE`, `TOGGLE_HOLD`, `SET_PAST_DUE`, `SUSPEND`, `REACTIVATE`, `CANCEL`, `CHANGE_BILLING_CYCLE`).
-   - Plan upgrade/downgrade proration (`calculatePlanChangePreview`), scheduled changes, temporary discounts, and background clock evaluation worker.
+   - Subscription creation/activation (gated behind Step 4 payment clearance or explicit `authorizedOverride` on initial pending onboarding), lifecycle state machine (`ACTIVATE`, `GRANT_GRACE`, `SET_HOLD`, `RELEASE_HOLD`, `SET_PAST_DUE`, `SUSPEND`, `REACTIVATE`, `CANCEL`), agreed/bulk price adjustment preview & apply, single active temporary discount enforcement (anti-stacking index), plan change proration preview & scheduled plan change (`ONE_PENDING` guard + cancel), and Step 4-deferred renewal eligibility inspection.
+   - Deferred to Step 4+: automatic payment-settlement activation webhook/trigger, actual invoice generation during renewal or immediate upgrade charge posting, credit notes, and background clock cron worker.
 
 ---
 
-## Step 4 — Billing, Collections, Customer Khata & Treasury Accounts APIs
+## Step 4 (Completed) — Billing, Collections, Customer Khata & Treasury Accounts APIs
 1. **Invoicing (`/api/v1/invoices/*`):**
-   - Single & batch renewal billing honoring natural deduplication key, credit notes (keeping `grossTotalPaisa` immutable), invoice voiding, and advance credit application (`APPLY_ADVANCE_TO_INVOICE`).
+   - Atomic onboarding `FIRST_INVOICE` creation (reading live `SystemSettings` tax configuration), single & advisory-locked batch renewal billing (`BillingBatchRun`), natural deduplication key, credit notes with immutable `grossTotalPaisa` and overpayment Khata/Refund resolution, controlled invoice voiding & replacement tracking, `APPLY_ADVANCE_TO_INVOICE`, and operational receivables aging summary.
 2. **Collections & Proofs (`/api/v1/payments/*`, `/api/v1/payment-proofs/*`):**
-   - Idempotent payment posting with `SETUP_FIRST` allocation split, surplus Khata advance deposit, and proof verification/rejection with object storage slip URLs.
-3. **Refunds, Reversals & Accounts (`/api/v1/refunds`, `/api/v1/accounts/*`, `/api/v1/clients/:id/ledger`):**
-   - Separate `RefundRecord` vs `PaymentReversal` (fixing `clientLedger.ts` double-debit bug), asset-based `AccountLedgerEntry` postings, internal transfers, and reconciliated client Khata statements.
+   - Idempotent payment posting (`CLEARED` & `PENDING_CLEARANCE`), pending payment clearance, canonical `SETUP_FIRST` component settlement (including tax-bearing lines), surplus Khata advance deposit, payment-settled subscription activation/cycle extension, and private magic-byte-verified proof upload/download/verify/reject (honest S3 unconfigured error when `PROOF_STORAGE_DRIVER=s3`).
+3. **Refunds, Reversals & Accounts (`/api/v1/refunds/*`, `/api/v1/accounts/*`, `/api/v1/clients/:tenantId/ledger*`):**
+   - Separate `RefundRecord` (supporting both direct authorized refund and two-step request/approve with self-approval restriction) vs `PaymentReversal`, canonical server-side client Khata ledger (eliminating `clientLedger.ts` double-debit defect by keeping `PaymentStatus.REFUNDED` distinct from `REVERSED`), asset-based `AccountLedgerEntry`, deadlock-safe `InternalAccountTransfer`, and full double-entry portfolio reconciliation.
 
 ---
 
@@ -58,3 +58,4 @@ This roadmap sequences remaining backend work strictly after **Step 1 (Foundatio
    - Custom domain mapping, automated DNS CNAME/TXT verification, hosting environments, and encrypted Vault/KMS provider credentials.
 3. **Frontend API Migration & Outbox Sync:**
    - Replace `PlatformStore` `localStorage` simulation with REST API client; fix `TenantsDirectoryPage.tsx:194` & modal `CommandResult` checks; enable controlled webhook sync to Salon Management Software (`E:\Salon SAAS Final Software`).
+

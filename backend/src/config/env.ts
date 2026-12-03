@@ -49,6 +49,14 @@ const EnvSchema = z.object({
   AUTH_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).max(3600000).default(900000),
   AUTH_RATE_LIMIT_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(1000).default(10),
   PASSWORD_RESET_RATE_LIMIT_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(500).default(5),
+
+  PROOF_STORAGE_DRIVER: z.enum(['local_private', 's3']).default('local_private'),
+  PROOF_STORAGE_LOCAL_DIR: z.string().trim().min(1).default('./storage/payment-proofs'),
+  PROOF_MAX_BYTES: z.coerce.number().int().min(1024).max(20971520).default(5242880),
+  S3_PROOF_BUCKET: z.string().trim().optional(),
+  S3_PROOF_REGION: z.string().trim().optional(),
+  S3_PROOF_ACCESS_KEY_ID: z.string().trim().optional(),
+  S3_PROOF_SECRET_ACCESS_KEY: z.string().trim().optional(),
 });
 
 export type AppEnv = Omit<z.infer<typeof EnvSchema>, 'JWT_ACCESS_SECRET' | 'COOKIE_SECURE'> & {

@@ -3,6 +3,7 @@
 
 **Document Version:** 1.36.0 (Batch 10P Complete Baseline — 606 Tests Passing)  
 **Target Platform:** SalonSys SaaS Platform Portal (iSysware Master Administration Portal)  
+**Permanent Development Rules:** `../DEVELOPMENT_RULES.md` *(Mandatory reading BEFORE every task — Rule 01 No Unnecessary Code Comments, Rule 02 Strictly No Mock or Dummy Business Data, Rule 03 Mandatory Agent Compliance & Single Consolidated Implementation Report)*  
 **Visual Specification:** `newdesign.md`  
 **Frontend Scope & Roadmap:** `SalonSys_SaaS_Platform_Frontend_Master_Flow.md`  
 **Accounting & Reporting Blueprint:** `SalonSys_SaaS_Accounting_Reporting_Blueprint_v1_1.md`  

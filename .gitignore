@@ -23,6 +23,8 @@ coverage/
 # Test / Generated Exports & Local Artifacts
 frontend/Test_Expense_Export.xlsx
 frontend/Test_P_L_Statement.pdf
+storage/
+backend/storage/
 *.log
 *.tmp
 *.db

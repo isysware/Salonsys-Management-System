@@ -36,3 +36,82 @@ export function bigIntToSafeNumber(value: bigint, field = 'amountPaisa'): number
 export function serializePaisaDTO(value: bigint, field = 'amountPaisa'): number {
   return bigIntToSafeNumber(value, field);
 }
+
+/**
+ * Deterministic daily proration in integer paisa with half-up rounding.
+ */
+export function prorateDailyPaisa(
+  totalAmountPaisa: number,
+  activeDays: number,
+  totalDaysInPeriod: number
+): number {
+  assertSafeIntegerPaisa(totalAmountPaisa, 'totalAmountPaisa');
+  if (totalDaysInPeriod <= 0 || activeDays <= 0) {
+    return 0;
+  }
+  if (activeDays >= totalDaysInPeriod) {
+    return totalAmountPaisa;
+  }
+  const result = Math.round((totalAmountPaisa * activeDays) / totalDaysInPeriod);
+  assertSafeIntegerPaisa(result, 'proratedPaisa');
+  return result;
+}
+
+export function calculatePercentagePaisa(basePaisa: number, percentValue: number): number {
+  assertSafeIntegerPaisa(basePaisa, 'basePaisa');
+  const clamped = Math.min(100, Math.max(0, percentValue));
+  const result = Math.round((basePaisa * clamped) / 100);
+  assertSafeIntegerPaisa(result, 'percentagePaisa');
+  return result;
+}
+
+export function calculatePercentageBigInt(basePaisa: bigint, percentValue: number): bigint {
+  if (basePaisa < 0n) {
+    throw new Error('[Monetary Precision] Base paisa cannot be negative.');
+  }
+  if (!Number.isFinite(percentValue) || percentValue < 0 || percentValue > 100) {
+    throw new Error(`[Monetary Precision] Percentage must be within 0..100: ${percentValue}`);
+  }
+  const scaledPercent = BigInt(Math.round(percentValue * 100));
+  return (basePaisa * scaledPercent + 5000n) / 10000n;
+}
+
+export function prorateDailyBigInt(
+  totalAmountPaisa: bigint,
+  activeDays: number,
+  totalDaysInPeriod: number
+): bigint {
+  if (totalDaysInPeriod <= 0 || activeDays <= 0) return 0n;
+  if (activeDays >= totalDaysInPeriod) return totalAmountPaisa;
+  const num = totalAmountPaisa * BigInt(activeDays);
+  const den = BigInt(totalDaysInPeriod);
+  return (num + den / 2n) / den;
+}
+
+export function calculateTaxExclusiveBigInt(
+  taxableAmountPaisa: bigint,
+  taxRatePercent: number
+): { taxAmountPaisa: bigint; grossAmountPaisa: bigint } {
+  const taxAmountPaisa =
+    taxRatePercent > 0 ? calculatePercentageBigInt(taxableAmountPaisa, taxRatePercent) : 0n;
+  return {
+    taxAmountPaisa,
+    grossAmountPaisa: taxableAmountPaisa + taxAmountPaisa,
+  };
+}
+
+export function calculateTaxInclusiveBigInt(
+  grossAmountPaisa: bigint,
+  taxRatePercent: number
+): { netAmountPaisa: bigint; taxAmountPaisa: bigint } {
+  if (taxRatePercent <= 0) {
+    return { netAmountPaisa: grossAmountPaisa, taxAmountPaisa: 0n };
+  }
+  const rateScaled = BigInt(Math.round(taxRatePercent * 100));
+  const denominator = 10000n + rateScaled;
+  const netAmountPaisa = (grossAmountPaisa * 10000n + denominator / 2n) / denominator;
+  return {
+    netAmountPaisa,
+    taxAmountPaisa: grossAmountPaisa - netAmountPaisa,
+  };
+}

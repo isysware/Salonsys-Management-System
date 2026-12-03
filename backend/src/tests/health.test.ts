@@ -97,14 +97,14 @@ describe('Backend Step 1 Health & Infrastructure Endpoints', () => {
 
   it('unimplemented business routes return structured 404 ROUTE_NOT_FOUND with zero fabricated responses', async () => {
     const app = createApp();
-    const res = await request(app).get('/api/v1/tenants');
+    const res = await request(app).get('/api/v1/reports');
 
     expect(res.status).toBe(404);
     expect(res.body).toEqual({
       success: false,
       error: {
         code: 'ROUTE_NOT_FOUND',
-        message: 'No endpoint registered for GET /api/v1/tenants.',
+        message: 'No endpoint registered for GET /api/v1/reports.',
       },
     });
   });

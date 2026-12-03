@@ -11,6 +11,7 @@ Before any code modification:
 
 1. Confirm working directory contains `src/App.tsx`, `src/store/platformReducer.ts`, `package.json`, `AGENTS.md` and `IMPLEMENTATION_STATUS.md`.
 2. **Re-read these exact documents, not just earlier conversation summaries:**
+   - `../DEVELOPMENT_RULES.md` (**Mandatory Permanent Rules** — Rule 01: No Unnecessary Code Comments; Rule 02: Strictly No Mock or Dummy Business Data; Rule 03: Mandatory Agent Compliance & Single Consolidated Report)
    - `AGENTS.md` (existing repository instructions; preserve it)
    - `agent.md` (this Antigravity continuation contract)
    - `prd.md`

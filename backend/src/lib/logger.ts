@@ -27,6 +27,7 @@ export const logger = pino({
       'csrfTokenHash',
       'secret',
       'JWT_ACCESS_SECRET',
+      'S3_PROOF_SECRET_ACCESS_KEY',
       'DATABASE_URL',
       'DIRECT_URL',
     ],
