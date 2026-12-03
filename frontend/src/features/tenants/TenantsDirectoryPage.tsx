@@ -191,7 +191,7 @@ export const TenantsDirectoryPage: React.FC = () => {
             type="button"
             onClick={() => {
               if (evaluateLifecycle) {
-                evaluateLifecycle({ asOfDate: currentDate });
+                evaluateLifecycle(currentDate);
               } else {
                 dispatch({ type: 'EVALUATE_SUBSCRIPTION_LIFECYCLE', payload: { asOfDate: currentDate } });
               }

@@ -7,6 +7,8 @@ import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { PlatformAppShell } from './components/layout/PlatformAppShell';
 import { PlatformProvider } from './store/PlatformStore';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import { LoginPage } from './features/auth/LoginPage';
 
 // Dynamic code-splitting: Lazy-load routed views to optimize initial bundle size
 const ExecutiveDashboard = React.lazy(() => import('./features/dashboard/ExecutiveDashboard').then(m => ({ default: m.ExecutiveDashboard })));
@@ -40,11 +42,24 @@ const InfrastructureCenterPage = React.lazy(() => import('./features/infrastruct
 const AuditCenterPage = React.lazy(() => import('./features/audit/AuditCenterPage').then(m => ({ default: m.AuditCenterPage })));
 const PlatformAnalyticsPage = React.lazy(() => import('./features/analytics/PlatformAnalyticsPage').then(m => ({ default: m.PlatformAnalyticsPage })));
 
-export default function App() {
+const AuthenticatedRoutes: React.FC = () => {
+  const { isAuthenticated, isLoading } = useAuth();
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#FAF6F8]">
+        <div className="text-sm font-medium text-slate-600">Loading platform session...</div>
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return <LoginPage />;
+  }
+
   return (
     <PlatformProvider>
-      <BrowserRouter>
-        <Routes>
+      <Routes>
           <Route path="/" element={<PlatformAppShell />}>
             {/* Default redirect to Executive Dashboard */}
             <Route index element={<Navigate to="/dashboard" replace />} />

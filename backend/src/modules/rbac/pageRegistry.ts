@@ -118,12 +118,7 @@ export const MODULE_DISPLAY_META: Record<
   },
 };
 
-/**
- * Authoritative registry of ALL 24 active routes/pages in the existing frontend
- * (`frontend/src/App.tsx` & `frontend/src/routes/navigation.ts`).
- * Archived routes (expenses, chart of accounts, GL, trial balance, P&L, balance sheet,
- * cash flow) are intentionally excluded.
- */
+
 export const PORTAL_PAGE_REGISTRY: readonly PagePermissionDefinitionSeed[] = [
   // 1. Platform Overview
   {
