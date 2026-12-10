@@ -1,0 +1,225 @@
+import type { Request, Response, NextFunction } from 'express';
+import { FeatureKey, PlanCode, type PrismaClient } from '@prisma/client';
+import { z } from 'zod';
+import { UnauthorizedError } from '../../lib/errors.js';
+import {
+  FEATURE_CATALOG_META,
+  FEATURE_DEPENDENCIES_META,
+  createPlanDraft,
+  discardPlanDraft,
+  getPlanByCode,
+  getPlanDraftComparison,
+  listPlans,
+  publishPlanDraft,
+  setPlanArchiveStatus,
+  updatePlanDraft,
+} from './plans.service.js';
+
+const PlanCodeParamSchema = z.nativeEnum(PlanCode);
+
+const ListPlansQuerySchema = z.object({
+  search: z.string().trim().max(120).optional(),
+  code: z.nativeEnum(PlanCode).optional(),
+  isArchived: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((v) => (v === undefined ? undefined : v === 'true')),
+  asOfDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
+});
+
+const PlanDetailQuerySchema = z.object({
+  asOfDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
+});
+
+const UpdatePlanDraftSchema = z
+  .object({
+    name: z.string().trim().min(2).max(120).optional(),
+    description: z.string().trim().min(2).max(1000).optional(),
+    monthlyPricePaisa: z.number().int().min(0).optional(),
+    annualPricePaisa: z.number().int().min(0).optional(),
+    setupFeePaisa: z.number().int().min(0).optional(),
+    includedBranches: z.number().int().min(1).max(100).optional(),
+    extraBranchMonthlyPricePaisa: z.number().int().min(0).optional(),
+    maxBranches: z.number().int().min(1).max(500).optional(),
+    maxStaff: z.number().int().min(1).max(5000).optional(),
+    maxDevices: z.number().int().min(1).max(1000).optional(),
+    allowedModules: z.array(z.nativeEnum(FeatureKey)).optional(),
+    effectiveFrom: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional(),
+    changeReason: z.string().trim().max(1000).optional(),
+    expectedVersion: z.number().int().min(1).optional(),
+  })
+  .strict()
+  .refine((d) => Object.keys(d).length > 0, {
+    message: 'At least one draft field must be provided.',
+  });
+
+const PublishPlanSchema = z
+  .object({
+    effectiveFrom: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional(),
+    changeReason: z.string().trim().min(3).max(1000).optional(),
+    isProvisionalQuotas: z.boolean().optional(),
+  })
+  .strict();
+
+const ArchivePlanSchema = z
+  .object({
+    reason: z.string().trim().max(500).optional(),
+  })
+  .strict();
+
+export function createPlansController(prisma: PrismaClient) {
+  return {
+    getFeatureCatalog: async (_req: Request, res: Response): Promise<void> => {
+      res.status(200).json({
+        success: true,
+        data: {
+          features: FEATURE_CATALOG_META,
+          dependencies: FEATURE_DEPENDENCIES_META,
+          totalFeatures: FEATURE_CATALOG_META.length,
+        },
+      });
+    },
+
+    listPlans: async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+      try {
+        const query = ListPlansQuerySchema.parse(req.query);
+        const plans = await listPlans(prisma, query);
+        res.status(200).json({ success: true, data: { plans } });
+      } catch (err) {
+        next(err);
+      }
+    },
+
+    getPlan: async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+      try {
+        const code = PlanCodeParamSchema.parse(req.params.code);
+        const query = PlanDetailQuerySchema.parse(req.query);
+        const plan = await getPlanByCode(prisma, code, query.asOfDate);
+        res.status(200).json({ success: true, data: { plan } });
+      } catch (err) {
+        next(err);
+      }
+    },
+
+    getVersions: async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+      try {
+        const code = PlanCodeParamSchema.parse(req.params.code);
+        const plan = await getPlanByCode(prisma, code);
+        res.status(200).json({
+          success: true,
+          data: { planCode: plan.code, versions: plan.versions },
+        });
+      } catch (err) {
+        next(err);
+      }
+    },
+
+    getDraft: async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+      try {
+        const code = PlanCodeParamSchema.parse(req.params.code);
+        const plan = await getPlanByCode(prisma, code);
+        res.status(200).json({
+          success: true,
+          data: { planCode: plan.code, draftVersion: plan.draftVersion },
+        });
+      } catch (err) {
+        next(err);
+      }
+    },
+
+    compareDraft: async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+      try {
+        const code = PlanCodeParamSchema.parse(req.params.code);
+        const comparison = await getPlanDraftComparison(prisma, code);
+        res.status(200).json({ success: true, data: comparison });
+      } catch (err) {
+        next(err);
+      }
+    },
+
+    createDraft: async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+      try {
+        if (!req.auth) throw new UnauthorizedError();
+        const code = PlanCodeParamSchema.parse(req.params.code);
+        const draftVersion = await createPlanDraft(prisma, req.auth, code);
+        res.status(201).json({ success: true, data: { draftVersion } });
+      } catch (err) {
+        next(err);
+      }
+    },
+
+    updateDraft: async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+      try {
+        if (!req.auth) throw new UnauthorizedError();
+        const code = PlanCodeParamSchema.parse(req.params.code);
+        const body = UpdatePlanDraftSchema.parse(req.body);
+        const draftVersion = await updatePlanDraft(prisma, req.auth, code, body);
+        res.status(200).json({ success: true, data: { draftVersion } });
+      } catch (err) {
+        next(err);
+      }
+    },
+
+    discardDraft: async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+      try {
+        if (!req.auth) throw new UnauthorizedError();
+        const code = PlanCodeParamSchema.parse(req.params.code);
+        await discardPlanDraft(prisma, req.auth, code);
+        res.status(200).json({
+          success: true,
+          data: { message: `Unpublished draft for plan '${code}' discarded.` },
+        });
+      } catch (err) {
+        next(err);
+      }
+    },
+
+    publishDraft: async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+      try {
+        if (!req.auth) throw new UnauthorizedError();
+        const code = PlanCodeParamSchema.parse(req.params.code);
+        const body = PublishPlanSchema.parse(req.body ?? {});
+        const publishedVersion = await publishPlanDraft(prisma, req.auth, code, body);
+        res.status(201).json({ success: true, data: { version: publishedVersion } });
+      } catch (err) {
+        next(err);
+      }
+    },
+
+    archivePlan: async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+      try {
+        if (!req.auth) throw new UnauthorizedError();
+        const code = PlanCodeParamSchema.parse(req.params.code);
+        const body = ArchivePlanSchema.parse(req.body ?? {});
+        const plan = await setPlanArchiveStatus(prisma, req.auth, code, true, body.reason);
+        res.status(200).json({ success: true, data: { plan } });
+      } catch (err) {
+        next(err);
+      }
+    },
+
+    unarchivePlan: async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+      try {
+        if (!req.auth) throw new UnauthorizedError();
+        const code = PlanCodeParamSchema.parse(req.params.code);
+        const body = ArchivePlanSchema.parse(req.body ?? {});
+        const plan = await setPlanArchiveStatus(prisma, req.auth, code, false, body.reason);
+        res.status(200).json({ success: true, data: { plan } });
+      } catch (err) {
+        next(err);
+      }
+    },
+  };
+}

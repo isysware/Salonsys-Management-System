@@ -1,0 +1,208 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
+@import "tailwindcss";
+
+/* Enforce Class-based dark mode so OS dark mode does not turn cards black */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+@layer base {
+  :root {
+    color-scheme: light;
+    --brand-rose: #B82E69;
+    --brand-rose-hover: #851C47;
+    --brand-rose-active: #6F1339;
+    --brand-plum: #550C2C;
+    --brand-blush: #FDF2F5;
+    --brand-soft-pink: #FCE8EC;
+    --brand-canvas: #FAF8F9;
+    --text-heading: #18191B;
+    --text-body: #23151D;
+    --text-muted: #78616C;
+    --text-subtle: #A38D98;
+  }
+
+  * {
+    border-color: rgba(226, 232, 240, 0.8);
+  }
+
+  html, body, #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    color-scheme: light;
+  }
+
+  /* Universal Strict Inter Font & Weight Normalization */
+  *,
+  *::before,
+  *::after,
+  html,
+  body,
+  #root,
+  button,
+  input,
+  select,
+  textarea,
+  h1, h2, h3, h4, h5, h6,
+  p, span, div, a, label,
+  table, thead, tbody, tfoot, tr, th, td,
+  pre, code, kbd, samp {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+    font-synthesis: none !important;
+  }
+
+  /* Cap extra-bold / black weights to standard dashboard bold (700) */
+  .font-black,
+  .font-extrabold,
+  [class*="font-black"],
+  [class*="font-extrabold"],
+  .font-\[800\],
+  .font-\[900\],
+  [class*="font-[800]"],
+  [class*="font-[900]"] {
+    font-weight: 700 !important;
+  }
+
+  body {
+    background-color: #FAF8F9;
+    color: #23151D;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  img, svg, video, canvas, audio, iframe, embed, object {
+    max-width: 100%;
+  }
+
+  input, select, textarea {
+    max-width: 100%;
+  }
+}
+
+/* Responsive table wrapper helper */
+.responsive-table-container {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  min-width: 0;
+}
+
+/* Custom Scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(184, 46, 105, 0.2);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(184, 46, 105, 0.4);
+}
+
+/* Tabular Numerals for Financial Data & Counts — Strictly Inter with tabular figures */
+.font-mono,
+[class*="font-mono"],
+.tabular-numbers,
+.tabular-nums {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+.font-sans,
+[class*="font-sans"] {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+}
+
+/* High-Density Administrative Tables (.platform-records and standard tables) */
+.platform-records,
+table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+
+.platform-records > thead > tr > th,
+table thead tr th {
+  background: #FDF2F5;
+  color: #55424E;
+  font-weight: 600;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+  padding: 12px 16px;
+  border-bottom: 1px solid #E2E8F0;
+  border-right: 1px solid #F1E5E9;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.platform-records > tbody > tr > td,
+table tbody tr td {
+  padding: 12px 16px;
+  border-bottom: 1px solid #F1E8EC;
+  border-right: 1px solid #F5EEF1;
+  vertical-align: middle;
+  background-color: rgba(255, 255, 255, 0.85);
+  color: #23151D;
+  transition: background-color 150ms ease;
+}
+
+.platform-records > tbody > tr:nth-child(even) > td {
+  background-color: rgba(253, 248, 250, 0.6);
+}
+
+.platform-records > tbody > tr:hover > td,
+table tbody tr:hover td {
+  background-color: #FDF2F5 !important;
+}
+
+.platform-records > tbody > tr > td:last-child,
+.platform-records > thead > tr > th:last-child,
+table tbody tr td:last-child,
+table thead tr th:last-child {
+  border-right: 0;
+}
+
+/* Frosted glass elevation */
+.glass-surface {
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(24px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 10px 35px rgba(35, 21, 29, 0.035), inset 0 1.5px 2px rgba(255, 255, 255, 1);
+}
+
+.glass-surface-hover {
+  transition: all 300ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.glass-surface-hover:hover {
+  box-shadow: 0 16px 40px rgba(184, 46, 105, 0.08);
+  border-color: #FFFFFF;
+  transform: translateY(-2px);
+}
+
+/* Printable Documents Global Typography Enforcement — Inter Only */
+@media print {
+  *, html, body, div, table, tr, th, td, span, p, h1, h2, h3, h4, h5, h6 {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+  }
+}
