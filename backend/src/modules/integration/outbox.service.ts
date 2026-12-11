@@ -201,9 +201,14 @@ export async function requestOwnerActivation(prisma: PrismaClient, actor: Authen
   const body = JSON.stringify({ tenantId: mapping.externalTenantId, ownerUserId: mapping.externalOwnerUserId });
   const signature = createHmac('sha256', env.OPERATIONAL_INTEGRATION_TOKEN).update(body).digest('hex');
   const response = await fetch(`${env.OPERATIONAL_INTEGRATION_URL.replace(/\/$/, '')}/api/v1/integration/v1/owner-activation`, { method: 'POST', headers: { authorization: `Bearer ${env.OPERATIONAL_INTEGRATION_TOKEN}`, 'content-type': 'application/json', 'x-salonsys-contract-version': INTEGRATION_CONTRACT_VERSION, 'x-salonsys-event-signature': signature }, body, signal: AbortSignal.timeout(env.OPERATIONAL_INTEGRATION_TIMEOUT_MS) });
-  const result = await response.json().catch(() => ({}));
+  const result = (await response.json().catch(() => ({}))) as {
+    accepted?: boolean;
+    error?: string;
+    activationPath?: string;
+    expiresAt?: string;
+  };
   if (!response.ok || result.accepted !== true || typeof result.activationPath !== 'string') throw new ConflictError(result.error || 'Operational owner activation was rejected.', undefined, 'OWNER_ACTIVATION_FAILED');
-  await recordAuditEvent(prisma, { actorId: actor.userId, actorName: actor.name, actorRole: actor.roleCode, action: 'OWNER_ACTIVATION_LINK_GENERATED', entity: 'Tenant', entityId: tenantId, eventType: 'integration', details: { externalTenantId: mapping.externalTenantId, externalOwnerUserId: mapping.externalOwnerUserId, expiresAt: result.expiresAt }, ipAddress: actor.ipAddress, correlationId: actor.correlationId });
+  await recordAuditEvent(prisma, { actorId: actor.userId, actorName: actor.name, actorRole: actor.roleCode, action: 'OWNER_ACTIVATION_LINK_GENERATED', entity: 'Tenant', entityId: tenantId, eventType: 'security', details: { externalTenantId: mapping.externalTenantId, externalOwnerUserId: mapping.externalOwnerUserId, expiresAt: result.expiresAt }, ipAddress: actor.ipAddress, correlationId: actor.correlationId });
   return { activationPath: result.activationPath, expiresAt: result.expiresAt, syncStatus: mapping.syncStatus };
 }
 
