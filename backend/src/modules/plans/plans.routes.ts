@@ -15,6 +15,7 @@ export function createPlansRouter(prisma: PrismaClient): Router {
     controller.getFeatureCatalog
   );
   router.get('/', auth, requirePagePermission('PLANS_BUILDER', 'VIEW'), controller.listPlans);
+  router.post('/', auth, requirePagePermission('PLANS_BUILDER', 'CREATE'), controller.createPlan);
   router.get('/:code', auth, requirePagePermission('PLANS_BUILDER', 'VIEW'), controller.getPlan);
   router.get(
     '/:code/versions',

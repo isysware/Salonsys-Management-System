@@ -2,10 +2,10 @@ import type { Request, Response, NextFunction } from 'express';
 import {
   BillingAnchorType,
   BillingCycle,
-  PlanCode,
   TenantStatus,
   type PrismaClient,
 } from '@prisma/client';
+import { PLAN_CODE_PATTERN } from '../../lib/planCode.js';
 import { z } from 'zod';
 import { UnauthorizedError } from '../../lib/errors.js';
 import {
@@ -44,7 +44,7 @@ const ListTenantsQuerySchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
   search: z.string().trim().max(120).optional(),
   status: z.nativeEnum(TenantStatus).optional(),
-  planCode: z.nativeEnum(PlanCode).optional(),
+  planCode: z.string().trim().toUpperCase().regex(PLAN_CODE_PATTERN).max(40).optional(),
 });
 
 const BranchSchema = z
@@ -78,7 +78,7 @@ const AtomicOnboardSchema = z
     notes: z.string().trim().max(1000).optional(),
     owner: OwnerSchema,
     branches: z.array(BranchSchema).min(1).max(50),
-    planCode: z.nativeEnum(PlanCode),
+    planCode: z.string().trim().toUpperCase().regex(PLAN_CODE_PATTERN).max(40),
     planVersionId: z.string().uuid().optional(),
     billingCycle: z.nativeEnum(BillingCycle),
     billingAnchorType: z.nativeEnum(BillingAnchorType).optional(),
@@ -145,7 +145,7 @@ const SaveStageSchema = z.discriminatedUnion('stage', [
       stage: z.literal(4),
       data: z
         .object({
-          planCode: z.nativeEnum(PlanCode),
+          planCode: z.string().trim().toUpperCase().regex(PLAN_CODE_PATTERN).max(40),
           planVersionId: z.string().uuid().optional(),
           billingCycle: z.nativeEnum(BillingCycle),
           billingAnchorType: z.nativeEnum(BillingAnchorType).optional(),

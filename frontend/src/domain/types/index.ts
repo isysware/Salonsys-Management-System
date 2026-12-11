@@ -10,7 +10,7 @@
 // 1. COMMERCIAL CATALOG & PLANS
 // ============================================================================
 
-export type PlanCode = 'BASIC' | 'STANDARD' | 'PRO';
+export type PlanCode = string;
 
 export type FeatureKey =
   | 'pos'
@@ -65,6 +65,7 @@ export interface Plan {
   versions: PlanVersion[];
   draftVersion?: PlanVersion | null;
   isArchived?: boolean;
+  isDraftOnly?: boolean;
 }
 
 export interface PlanDraftChanges {

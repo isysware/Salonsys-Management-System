@@ -8,9 +8,13 @@ export function mapPlanVersion(dto: Dto): PlanVersion {
 }
 
 export function mapPlan(dto: Dto): Plan {
-  if (!dto.currentVersion || !Array.isArray(dto.versions)) throw new Error('Incomplete plan detail response.');
-  return { ...dto, description: dto.description ?? '', currentVersion: mapPlanVersion(dto.currentVersion),
-    versions: dto.versions.map(mapPlanVersion), draftVersion: dto.draftVersion ? mapPlanVersion(dto.draftVersion) : null } as Plan;
+  if (!Array.isArray(dto.versions)) throw new Error('Incomplete plan detail response.');
+  const draftVersion = dto.draftVersion ? mapPlanVersion(dto.draftVersion) : null;
+  const currentVersion = dto.currentVersion ? mapPlanVersion(dto.currentVersion) : draftVersion;
+  if (!currentVersion) throw new Error('Incomplete plan detail response.');
+  return { ...dto, description: dto.description ?? '', currentVersion,
+    versions: dto.versions.map(mapPlanVersion), draftVersion,
+    isDraftOnly: !dto.currentVersion } as Plan;
 }
 
 export function mapTenant(dto: Dto): Tenant {

@@ -1,11 +1,12 @@
 import type { Request, Response, NextFunction } from 'express';
-import { FeatureKey, PlanCode, type PrismaClient } from '@prisma/client';
+import { FeatureKey, type PrismaClient } from '@prisma/client';
 import { z } from 'zod';
 import { UnauthorizedError } from '../../lib/errors.js';
 import {
   FEATURE_CATALOG_META,
   FEATURE_DEPENDENCIES_META,
   createPlanDraft,
+  createPlan,
   discardPlanDraft,
   getPlanByCode,
   getPlanDraftComparison,
@@ -14,12 +15,13 @@ import {
   setPlanArchiveStatus,
   updatePlanDraft,
 } from './plans.service.js';
+import { PLAN_CODE_PATTERN, type PlanCode } from '../../lib/planCode.js';
 
-const PlanCodeParamSchema = z.nativeEnum(PlanCode);
+const PlanCodeParamSchema = z.string().trim().toUpperCase().regex(PLAN_CODE_PATTERN).max(40);
 
 const ListPlansQuerySchema = z.object({
   search: z.string().trim().max(120).optional(),
-  code: z.nativeEnum(PlanCode).optional(),
+  code: PlanCodeParamSchema.optional(),
   isArchived: z
     .enum(['true', 'false'])
     .optional()
@@ -62,6 +64,16 @@ const UpdatePlanDraftSchema = z
     message: 'At least one draft field must be provided.',
   });
 
+const CreatePlanSchema = z.object({
+  code: z.string().trim().toUpperCase().regex(PLAN_CODE_PATTERN).max(40),
+  name: z.string().trim().min(2).max(80),
+  description: z.string().trim().min(2).max(1000),
+  monthlyPricePaisa: z.number().int().min(0), annualPricePaisa: z.number().int().min(0), setupFeePaisa: z.number().int().min(0),
+  includedBranches: z.number().int().min(1).max(100), extraBranchMonthlyPricePaisa: z.number().int().min(0),
+  maxBranches: z.number().int().min(1).max(500), maxStaff: z.number().int().min(1).max(5000), maxDevices: z.number().int().min(1).max(1000),
+  allowedModules: z.array(z.nativeEnum(FeatureKey)), effectiveFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+}).strict();
+
 const PublishPlanSchema = z
   .object({
     effectiveFrom: z
@@ -81,6 +93,14 @@ const ArchivePlanSchema = z
 
 export function createPlansController(prisma: PrismaClient) {
   return {
+    createPlan: async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+      try {
+        if (!req.auth) throw new UnauthorizedError();
+        const body = CreatePlanSchema.parse(req.body);
+        const plan = await createPlan(prisma, req.auth, body);
+        res.status(201).json({ success: true, data: { plan } });
+      } catch (err) { next(err); }
+    },
     getFeatureCatalog: async (_req: Request, res: Response): Promise<void> => {
       res.status(200).json({
         success: true,

@@ -2,13 +2,13 @@ import {
   BillingCycle,
   ChangeTiming,
   DiscountType,
-  PlanCode,
   Prisma,
   ScheduledChangeKind,
   SubscriptionLifecycleActionType,
   SubscriptionStatus,
   type PrismaClient,
 } from '@prisma/client';
+import type { PlanCode } from '../../lib/planCode.js';
 import {
   ConflictError,
   NotFoundError,
@@ -35,11 +35,12 @@ import { recordAuditEvent } from '../audit/audit.service.js';
 import { enqueueOutboxEvent } from '../integration/outbox.service.js';
 import { resolveEffectivePlanVersion } from '../plans/plans.service.js';
 
-const PLAN_TIER_RANK: Record<PlanCode, number> = {
+const PLAN_TIER_RANK: Record<string, number> = {
   BASIC: 1,
   STANDARD: 2,
   PRO: 3,
 };
+const getPlanTierRank = (code: string) => PLAN_TIER_RANK[code] ?? 1;
 
 function serializeSubscriptionDto(s: {
   id: string;
@@ -857,8 +858,8 @@ export async function previewPlanChange(
     throw new NotFoundError('No effective target plan version found.');
   }
 
-  const currentRank = PLAN_TIER_RANK[sub.planCode];
-  const targetRank = PLAN_TIER_RANK[input.targetPlanCode];
+  const currentRank = getPlanTierRank(sub.planCode);
+  const targetRank = getPlanTierRank(input.targetPlanCode);
   const changeType =
     targetRank > currentRank ? 'UPGRADE' : targetRank < currentRank ? 'DOWNGRADE' : 'REVISION';
 

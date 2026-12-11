@@ -1,10 +1,10 @@
 import type {
   FeatureKey,
   ModulePermissionKey,
-  PlanCode,
   PortalRole,
   SetupFeeRecognitionPolicy,
 } from '@prisma/client';
+import type { PlanCode } from '../lib/planCode.js';
 
 export interface RoleSeedDefinition {
   code: PortalRole;

@@ -1,6 +1,5 @@
 import {
   FeatureKey,
-  PlanCode,
   Prisma,
   type Plan,
   type PlanDraftVersion,
@@ -24,6 +23,7 @@ import {
 import { serializePaisaDTO, toPaisaBigInt } from '../../lib/money.js';
 import type { AuthenticatedActorContext } from '../../types/express.js';
 import { recordAuditEvent } from '../audit/audit.service.js';
+import { type PlanCode } from '../../lib/planCode.js';
 
 export const CANONICAL_FEATURE_ORDER: readonly FeatureKey[] = [
   'pos',
@@ -48,9 +48,10 @@ export const CANONICAL_FEATURE_ORDER: readonly FeatureKey[] = [
   'branded_sms',
 ];
 
-export const FEATURE_CATALOG_META = [
-  { key: 'pos', name: 'POS Billing Counter', category: 'POS & Billing', isCore: true },
-  { key: 'services', name: 'Service Catalogue', category: 'Services & Packages', isCore: true },
+type FeatureCatalogEntry = { key: FeatureKey; name: string; category: string; isCore: boolean; isConfigurable?: boolean; status?: 'implemented' | 'partial' | 'unavailable' };
+export const FEATURE_CATALOG_META: readonly FeatureCatalogEntry[] = [
+  { key: 'pos', name: 'POS Billing Counter', category: 'POS & Billing', isCore: true, isConfigurable: true, status: 'implemented' },
+  { key: 'services', name: 'Service Catalogue', category: 'Services & Packages', isCore: true, isConfigurable: true, status: 'implemented' },
   { key: 'packages', name: 'Bridal & Groom Packages', category: 'Services & Packages', isCore: false },
   { key: 'clients', name: 'Client Directory', category: 'Clients & Khata', isCore: true },
   { key: 'client_khata', name: 'Client Credit Khata', category: 'Clients & Khata', isCore: true },
@@ -66,9 +67,9 @@ export const FEATURE_CATALOG_META = [
   { key: 'reports_advanced', name: 'Advanced Financial Analytics', category: 'Reports & Analytics', isCore: false },
   { key: 'inventory', name: 'Retail & Consumables Inventory', category: 'Inventory & Vendors', isCore: false },
   { key: 'vendors', name: 'Vendor & Supplier Khata', category: 'Inventory & Vendors', isCore: false },
-  { key: 'loyalty', name: 'Customer Loyalty Points', category: 'Loyalty & Engagement', isCore: false },
-  { key: 'biometrics', name: 'Biometric Device Sync', category: 'Hardware & Integration', isCore: false },
-  { key: 'branded_sms', name: 'Branded SMS Notifications', category: 'Hardware & Integration', isCore: false },
+  { key: 'loyalty', name: 'Customer Loyalty Points', category: 'Loyalty & Engagement', isCore: false, isConfigurable: false, status: 'unavailable' },
+  { key: 'biometrics', name: 'Biometric Device Sync', category: 'Hardware & Integration', isCore: false, isConfigurable: false, status: 'partial' },
+  { key: 'branded_sms', name: 'Branded SMS Notifications', category: 'Hardware & Integration', isCore: false, isConfigurable: false, status: 'unavailable' },
 ] as const;
 
 export const FEATURE_DEPENDENCIES_META: Partial<
@@ -540,6 +541,60 @@ export async function createPlanDraft(
   return serializePlanDraftDto(createdDraft, plan.code);
 }
 
+export interface CreatePlanInput {
+  code: string;
+  name: string;
+  description: string;
+  monthlyPricePaisa: number;
+  annualPricePaisa: number;
+  setupFeePaisa: number;
+  includedBranches: number;
+  extraBranchMonthlyPricePaisa: number;
+  maxBranches: number;
+  maxStaff: number;
+  maxDevices: number;
+  allowedModules: FeatureKey[];
+  effectiveFrom?: string;
+}
+
+export async function createPlan(
+  prisma: PrismaClient,
+  actor: AuthenticatedActorContext,
+  input: CreatePlanInput
+) {
+  const code = input.code.trim().toUpperCase();
+  if (await prisma.plan.findUnique({ where: { code }, select: { id: true } })) {
+    throw new ConflictError(`Plan code '${code}' is already in use.`, undefined, 'PLAN_CODE_EXISTS');
+  }
+  const unsupported = input.allowedModules.filter((key) => {
+    const meta = FEATURE_CATALOG_META.find((item) => item.key === key);
+    return !meta || meta.isConfigurable === false || meta.status === 'unavailable' || meta.status === 'partial';
+  });
+  if (unsupported.length) {
+    throw new ValidationError(`Unsupported modules cannot be enabled: ${unsupported.join(', ')}`, undefined, 'UNSUPPORTED_PLAN_FEATURE');
+  }
+  const effectiveFrom = input.effectiveFrom ?? todayIsoKarachi();
+  parseISODate(effectiveFrom);
+  const monthly = toPaisaBigInt(input.monthlyPricePaisa, 'monthlyPricePaisa');
+  const annual = toPaisaBigInt(input.annualPricePaisa, 'annualPricePaisa');
+  const setup = toPaisaBigInt(input.setupFeePaisa, 'setupFeePaisa');
+  const extra = toPaisaBigInt(input.extraBranchMonthlyPricePaisa, 'extraBranchMonthlyPricePaisa');
+  validatePlanDraftRules({ planCode: code, monthlyPricePaisa: monthly, annualPricePaisa: annual, setupFeePaisa: setup, includedBranches: input.includedBranches, extraBranchMonthlyPricePaisa: extra, maxBranches: input.maxBranches, maxStaff: input.maxStaff, maxDevices: input.maxDevices });
+  const normalizedModules = validateAndNormalizeFeatureList(input.allowedModules);
+  await prisma.$transaction(async (tx) => {
+    const plan = await tx.plan.create({ data: { code, name: input.name.trim(), description: input.description.trim() } });
+    const draft = await tx.planDraftVersion.create({ data: {
+      planId: plan.id, targetVersionNumber: 1, name: input.name.trim(), description: input.description.trim(),
+      monthlyPricePaisa: monthly, annualPricePaisa: annual, setupFeePaisa: setup, includedBranches: input.includedBranches,
+      extraBranchMonthlyPricePaisa: extra, maxBranches: input.maxBranches, maxStaff: input.maxStaff, maxDevices: input.maxDevices,
+      allowedModules: normalizedModules, effectiveFrom: isoDateToUtcDate(effectiveFrom), changeReason: 'Initial draft', updatedById: actor.userId,
+    } });
+    await recordAuditEvent(tx, { actorId: actor.userId, actorName: actor.name, actorRole: actor.roleCode, action: 'PLAN_DRAFT_CREATED', entity: 'Plan', entityId: plan.id, eventType: 'plan', details: { planCode: code, initialDraft: true, draftId: draft.id }, ipAddress: actor.ipAddress, correlationId: actor.correlationId });
+  });
+  const created = await prisma.plan.findUniqueOrThrow({ where: { code }, include: { currentVersion: { include: { entitlements: true, quota: true } }, versions: { include: { entitlements: true, quota: true }, orderBy: { versionNumber: 'desc' } }, draftVersion: true } });
+  return { code: created.code, name: created.name, description: created.description, isArchived: created.isArchived, currentVersion: null, effectiveVersion: null, versions: [], draftVersion: created.draftVersion ? serializePlanDraftDto(created.draftVersion, code) : null };
+}
+
 export interface UpdatePlanDraftInput {
   name?: string;
   description?: string;
@@ -731,7 +786,7 @@ export async function publishPlanDraft(
 
   const publishedVersion = await prisma.$transaction(async (tx) => {
     // Row lock on Plan prevents concurrent dual-publication race
-    await tx.$queryRaw`SELECT id FROM "plans" WHERE code = ${planCode}::"PlanCode" FOR UPDATE`;
+    await tx.$queryRaw`SELECT id FROM "plans" WHERE code = ${planCode} FOR UPDATE`;
 
     const plan = await tx.plan.findUnique({
       where: { code: planCode },

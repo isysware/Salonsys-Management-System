@@ -80,12 +80,6 @@ enum PermissionAuditAction {
   USER_ROLE_CHANGED
 }
 
-enum PlanCode {
-  BASIC
-  STANDARD
-  PRO
-}
-
 enum FeatureKey {
   pos
   services
@@ -713,7 +707,7 @@ model PlatformNotification {
 
 model Plan {
   id               String   @id @default(uuid()) @db.Uuid
-  code             PlanCode @unique
+  code             String   @db.VarChar(40) @unique
   name             String   @db.VarChar(80)
   description      String   @db.Text
   isArchived       Boolean  @default(false)
@@ -733,7 +727,7 @@ model Plan {
 model PlanVersion {
   id                           String    @id @default(uuid()) @db.Uuid
   planId                       String    @db.Uuid
-  planCode                     PlanCode
+  planCode                     String    @db.VarChar(40)
   versionNumber                Int
   name                         String    @db.VarChar(120)
   description                  String    @db.Text
@@ -851,7 +845,7 @@ model Tenant {
   name                  String       @db.VarChar(160)
   slug                  String       @unique @db.VarChar(80)
   status                TenantStatus @default(TRIAL)
-  contractPlanCode      PlanCode
+  contractPlanCode      String   @db.VarChar(40)
   contractPlanVersionId String       @db.Uuid
   contractMonthlyPaisa  BigInt       @db.BigInt
   extraBranchPricePaisa BigInt       @db.BigInt
@@ -1005,7 +999,7 @@ model ExternalAppTenantMapping {
 model Subscription {
   id                   String             @id @default(uuid()) @db.Uuid
   tenantId             String             @db.Uuid
-  planCode             PlanCode
+  planCode             String   @db.VarChar(40)
   planVersionId        String             @db.Uuid
   status               SubscriptionStatus @default(ACTIVE)
   billingCycle         BillingCycle
@@ -1050,7 +1044,7 @@ model SubscriptionContractSnapshot {
   subscriptionId               String       @unique @db.Uuid
   tenantId                     String       @db.Uuid
   planVersionId                String       @db.Uuid
-  planCode                     PlanCode
+  planCode                     String    @db.VarChar(40)
   allowedModules               FeatureKey[]
   maxBranches                  Int
   maxStaff                     Int
@@ -1128,7 +1122,7 @@ model SubscriptionScheduledChange {
   subscriptionId      String                @db.Uuid
   tenantId            String                @db.Uuid
   changeKind          ScheduledChangeKind
-  targetPlanCode      PlanCode?
+  targetPlanCode      String?   @db.VarChar(40)
   targetPlanVersionId String?               @db.Uuid
   targetExtraBranches Int?
   targetMonthlyPaisa  BigInt?               @db.BigInt

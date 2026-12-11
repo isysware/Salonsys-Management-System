@@ -40,6 +40,9 @@ export const PlanCard: React.FC<PlanCardProps> = ({
   asOfDate = '2026-11-02',
 }) => {
   const current = getEffectivePlanVersion(plan, asOfDate);
+  if (!current || plan.isDraftOnly) {
+    return <div className="rounded-2xl bg-white/80 border border-amber-200 p-6"><div className="flex items-center justify-between"><span className="text-[11px] font-semibold uppercase tracking-wider text-amber-700">{plan.code} · DRAFT</span><button onClick={() => onEditPlan(plan)} className="text-xs font-semibold text-[#9D2558]">Edit &amp; publish</button></div><h3 className="text-xl font-bold mt-3">{plan.name}</h3><p className="text-xs text-slate-500 mt-1">{plan.description}</p><p className="text-xs text-amber-700 mt-4">No published version yet. This plan is not available for subscriptions.</p></div>;
+  }
   const scheduledVersion = plan.versions.find(
     (v) => isDateAfter(v.effectiveFrom, asOfDate) && v.isActive
   );

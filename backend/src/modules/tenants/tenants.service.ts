@@ -1,10 +1,10 @@
 import {
-  PlanCode,
   Prisma,
   SubscriptionStatus,
   TenantStatus,
   type PrismaClient,
 } from '@prisma/client';
+import type { PlanCode } from '../../lib/planCode.js';
 import {
   ConflictError,
   NotFoundError,

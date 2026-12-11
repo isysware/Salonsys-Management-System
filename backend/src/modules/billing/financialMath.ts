@@ -4,8 +4,8 @@ import type {
   DiscountType,
   InvoiceLinePurpose,
   InvoicePurpose,
-  PlanCode,
 } from '@prisma/client';
+import type { PlanCode } from '../../lib/planCode.js';
 import {
   addDays,
   addMonthsClamped,

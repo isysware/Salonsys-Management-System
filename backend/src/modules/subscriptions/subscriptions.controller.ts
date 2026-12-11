@@ -4,11 +4,11 @@ import {
   BillingCycle,
   ChangeTiming,
   DiscountType,
-  PlanCode,
   SubscriptionLifecycleActionType,
   SubscriptionStatus,
   type PrismaClient,
 } from '@prisma/client';
+import { PLAN_CODE_PATTERN } from '../../lib/planCode.js';
 import { z } from 'zod';
 import { UnauthorizedError, ValidationError } from '../../lib/errors.js';
 import {
@@ -33,7 +33,7 @@ const ListSubscriptionsQuerySchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
   search: z.string().trim().max(120).optional(),
   status: z.nativeEnum(SubscriptionStatus).optional(),
-  planCode: z.nativeEnum(PlanCode).optional(),
+  planCode: z.string().trim().toUpperCase().regex(PLAN_CODE_PATTERN).max(40).optional(),
   billingCycle: z.nativeEnum(BillingCycle).optional(),
   tenantId: z.string().uuid().optional(),
 });
@@ -41,7 +41,7 @@ const ListSubscriptionsQuerySchema = z.object({
 const CreateSubscriptionSchema = z
   .object({
     tenantId: z.string().uuid(),
-    planCode: z.nativeEnum(PlanCode),
+    planCode: z.string().trim().toUpperCase().regex(PLAN_CODE_PATTERN).max(40),
     planVersionId: z.string().uuid().optional(),
     billingCycle: z.nativeEnum(BillingCycle),
     billingAnchorType: z.nativeEnum(BillingAnchorType).optional(),
@@ -126,7 +126,7 @@ const ApplyDiscountSchema = z
 
 const PlanChangePreviewSchema = z
   .object({
-    targetPlanCode: z.nativeEnum(PlanCode),
+    targetPlanCode: z.string().trim().toUpperCase().regex(PLAN_CODE_PATTERN).max(40),
     targetPlanVersionId: z.string().uuid().optional(),
     targetExtraBranches: z.number().int().min(0).max(50).optional(),
     timing: z.nativeEnum(ChangeTiming),
@@ -139,7 +139,7 @@ const PlanChangePreviewSchema = z
 
 const ScheduledChangeExecuteSchema = z
   .object({
-    targetPlanCode: z.nativeEnum(PlanCode),
+    targetPlanCode: z.string().trim().toUpperCase().regex(PLAN_CODE_PATTERN).max(40),
     targetPlanVersionId: z.string().uuid().optional(),
     targetExtraBranches: z.number().int().min(0).max(50).optional(),
     timing: z.nativeEnum(ChangeTiming),

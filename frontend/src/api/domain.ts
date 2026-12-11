@@ -3,6 +3,7 @@ import { fetchAllPages } from './pagination';
 import { mapPlan, type Dto } from './liveModels';
 
 export const plansApi = {
+  create: (payload: unknown) => api.post<unknown>('/api/v1/plans', payload),
   list: async () => {
     const { plans } = await api.get<{ plans: Dto[] }>('/api/v1/plans');
     return Promise.all(plans.map(async plan => mapPlan((await api.get<{ plan: Dto }>(`/api/v1/plans/${plan.code}`)).plan)));

@@ -14,6 +14,8 @@ export interface FeatureModuleInfo {
   category: FeatureCategory;
   description: string;
   isCore: boolean;
+  isConfigurable?: boolean;
+  status?: 'implemented' | 'partial' | 'unavailable';
 }
 
 export type FeatureCategory =
@@ -165,6 +167,8 @@ export const ALL_FEATURE_MODULES: FeatureModuleInfo[] = [
     category: 'Loyalty & Engagement',
     description: 'Automated points accumulation per PKR 100 spent and redemption at checkout.',
     isCore: false,
+    isConfigurable: false,
+    status: 'unavailable',
   },
   // Hardware & Integration
   {
@@ -173,6 +177,8 @@ export const ALL_FEATURE_MODULES: FeatureModuleInfo[] = [
     category: 'Hardware & Integration',
     description: 'Direct synchronization with USB/LAN fingerprint and facial recognition scanners.',
     isCore: false,
+    isConfigurable: false,
+    status: 'partial',
   },
   {
     key: 'branded_sms',
@@ -180,6 +186,8 @@ export const ALL_FEATURE_MODULES: FeatureModuleInfo[] = [
     category: 'Hardware & Integration',
     description: 'Automated appointment reminders, bill receipts and festive promotions via SMS gateway.',
     isCore: false,
+    isConfigurable: false,
+    status: 'unavailable',
   },
 ];
 

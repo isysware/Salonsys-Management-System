@@ -1,10 +1,10 @@
 import {
   BillingAnchorType,
   BillingCycle,
-  PlanCode,
   Prisma,
   type PrismaClient,
 } from '@prisma/client';
+import type { PlanCode } from '../../lib/planCode.js';
 import {
   ConflictError,
   NotFoundError,
