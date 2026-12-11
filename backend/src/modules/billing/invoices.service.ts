@@ -192,6 +192,10 @@ export async function getInvoiceDetail(prisma: PrismaClient, invoiceId: string) 
       setupFeePaisa: serializePaisaDTO(a.setupFeePaisa),
       subscriptionPaisa: serializePaisaDTO(a.subscriptionPaisa),
       extraBranchPaisa: serializePaisaDTO(a.extraBranchPaisa),
+      setupFeeNetPaisa: serializePaisaDTO(a.setupFeeNetPaisa),
+      subscriptionNetPaisa: serializePaisaDTO(a.subscriptionNetPaisa),
+      setupTaxPaisa: serializePaisaDTO(a.setupTaxPaisa),
+      subscriptionTaxPaisa: serializePaisaDTO(a.subscriptionTaxPaisa),
       allocatedAt: utcDateToIsoDate(a.allocatedAt),
       payment: a.payment
         ? {
@@ -834,6 +838,10 @@ export async function applyAdvanceToInvoice(
             setupFeePaisa: breakdown.setupFeePaisa,
             subscriptionPaisa: breakdown.subscriptionPaisa,
             extraBranchPaisa: 0n,
+            setupFeeNetPaisa: breakdown.setupFeeNetPaisa,
+            subscriptionNetPaisa: breakdown.subscriptionNetPaisa,
+            setupTaxPaisa: breakdown.setupTaxPaisa,
+            subscriptionTaxPaisa: breakdown.subscriptionTaxPaisa,
             allocatedAt: isoDateToUtcDate(entryDate),
           },
         });

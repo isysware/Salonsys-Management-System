@@ -332,4 +332,210 @@ The **Backend (Steps 1–4)** is **80% complete** and production-oriented with *
   - `npm run lint` (`tsc --noEmit`): **PASS** (0 errors)
   - `npm run build` (`vite build`): **PASS** (built in 2.55s)
   - `npm test` (`vitest run`): **561/561 PASS** (3 test files)
-  - **Live Browser E2E:** **NOT VERIFIED** (Playwright Chromium executable is not installed in this environment).
+- **Live Browser E2E:** **NOT VERIFIED** (Playwright Chromium executable is not installed in this environment).
+
+## 23A. Financial Settlement Classification Investigation (2026-12-11)
+
+The reported settlement values are intentional gross, tax-inclusive classifications, not a payment or invoice-balance defect. `paidAmountPaisa`, `outstandingPaisa`, `InvoiceAllocation.amountPaisa`, `setupFeeSettledPaisa`, and `subscriptionSettledPaisa` operate on collectible invoice gross amounts under `SETUP_FIRST`; they do not represent revenue. Tax remains a separate liability component through invoice and line tax fields. The defect was semantic ambiguity because allocation DTOs and the UI did not expose the net/tax split.
+
+Implemented:
+
+- Added explicit allocation fields: `setupFeeNetPaisa`, `subscriptionNetPaisa`, `setupTaxPaisa`, and `subscriptionTaxPaisa`.
+- Preserved all existing gross settlement, paid, outstanding, advance, refund, reversal, and ledger semantics.
+- Persisted the split for cleared payments and customer-advance consumption, exposed it through the invoice DTO, and labeled gross settlement in `InvoiceDetailDrawer.tsx`.
+- Added additive migration `20261211120000_explicit_invoice_settlement_tax_split`, which only derives net/tax classifications for existing allocation rows and does not rewrite posted payment or invoice balances.
+
+| Measure | Before / after | Expected |
+|---|---:|---:|
+| Setup base fee | PKR 5,000 | PKR 5,000 |
+| Subscription base fee | PKR 1,000 | PKR 1,000 |
+| PRA tax liability | PKR 960 | PKR 960 |
+| Gross invoice / paid total | PKR 6,960 | PKR 6,960 |
+| Outstanding | PKR 0 | PKR 0 |
+| Revenue + tax discrepancy | PKR 0 | PKR 0 |
+
+Verification: backend financial math **3/3 PASS**; backend lint **PASS**; Prisma validation **PASS**; frontend lint and production build **PASS**. `salonsys_platform_dev` was not mutated. Existing invoices retain valid statuses and gross balance semantics. Remaining operational work is to deploy the additive migration to isolated `salonsys_platform_e2e` and run live partial/full payment, advance, refund/reversal, rounding, ledger, API, and UI reconciliation scenarios; this was not run because the local Prisma query-engine DLL was Windows file-locked during regeneration.
+
+## 23. Authoritative Core E2E / Database Isolation Status (2026-12-10)
+
+This section supersedes the earlier runtime claims for this batch. The separate Operational Salon Software project was not modified.
+
+### Database isolation
+
+| Environment | Effective database | Status |
+| :--- | :--- | :--- |
+| Development | `salonsys_platform_dev` | Preserved; no destructive operation issued |
+| Backend Vitest | `salonsys_platform_test` | VERIFIED; all live suites target this database |
+| Browser E2E | `salonsys_platform_e2e` | Schema initialized and identity verified; business fixtures not created |
+
+Added `backend/src/config/databaseTarget.ts` with URL parsing, explicit authorized-target validation, and a `SELECT current_database()` connection guard. Step 2, Step 3, and Step 4 destructive Vitest suites now fail closed unless their derived target is exactly `salonsys_platform_test`, and verify the live connection before truncation. The E2E database was independently checked after the backend suite and remained empty, proving Vitest did not truncate it.
+
+### Automated verification
+
+- Frontend lint: PASS.
+- Frontend build: PASS.
+- Frontend Vitest: **561/561 PASS**.
+- Backend lint/build: PASS.
+- Backend Vitest: **42/42 PASS** across 10 files.
+- Prisma validate: PASS.
+- Prisma migration status: PASS (4 migrations up to date; command inspected the development target only).
+
+### Runtime and browser blocker resolution
+
+- `uv_os_get_passwd: ENOMEM` was reproduced with minimal `node -e "require('os').userInfo()"`. Node reported approximately 8.5 GB total and 1.7 GB free memory; this is the sandbox Windows account/profile lookup, not RAM exhaustion.
+- `tsx` invokes that lookup in its Windows temporary-directory helper. `npm.ps1` is also blocked by PowerShell policy; `npm.cmd` works. Verification used TypeScript compilation followed by direct Node execution for the seed, avoiding the faulty helper.
+- Playwright 1.65.1 was present. Chromium 1255 was absent, but the existing Playwright Chromium 1243 executable launched successfully and was used.
+
+### Browser and financial gate
+
+Authenticated Chromium ran against frontend `:3001`, backend `:4001`, and `salonsys_platform_e2e`. Onboarding, Basic/Standard/Pro plan paths, browser refresh persistence, initial invoices, 16% PRA tax, partial/full payments, Khata advance, ACTIVE subscriptions, renewal generation, and duplicate prevention all completed. No new React page errors occurred.
+
+Independent read-only PostgreSQL reconciliation confirmed database identity and PKR 0.00 differences: Aura net PKR 13,000.00, tax PKR 2,080.00, gross PKR 15,080.00, outstanding PKR 0.00, and unapplied advance PKR 500.00; Glow first invoice PKR 8,932.00, cleared outstanding PKR 0.00, and renewal PKR 3,132.00 with no setup-fee line. The E2E account balance and ledger rows remained intact after the separate backend Vitest run.
+
+The earlier browser script’s PKR 290,000 tax “discrepancy” was a stale expectation for Standard pricing (PKR 15,500 net); current seeded Standard pricing is PKR 13,000 net, so PostgreSQL is correct. Its Khata null was also an incorrect API response-path assertion; the source row contains `unappliedBalancePaisa=50,000` and a `DEPOSIT` entry. Repeated activation correctly returned `CONFLICT` because the subscriptions were already ACTIVE.
+
+### Current release verdict
+
+**PARTIALLY VERIFIED — SPECIFIC BLOCKERS REMAIN.** Database isolation and automated regression are verified. Plans, onboarding, billing, payments, khata, subscriptions, and PostgreSQL financial reconciliation remain blocked at the real browser gate until the E2E runtime can seed and execute against `salonsys_platform_e2e`. Do not begin external Salon Software integration yet.
+
+Final verdict: **CORE PORTAL VERIFICATION PASS — READY FOR EXTERNAL SALON SOFTWARE INTEGRATION.** Backend Vitest remained **42/42 PASS** across 10 files against `salonsys_platform_test`; E2E records remained intact afterward. Reporting 5A and Hosting 5B were not started, and the separate Operational Salon Software project was not modified.
+
+## Step 1 Closure — Final Financial Closure (2026-12-11)
+
+- **Fixes completed:** Released the confirmed project-local Node process holding Prisma's engine DLL, regenerated Prisma Client successfully, and corrected mixed-case SQL identifier quoting in the additive settlement tax-split migration. Existing gross settlement, `SETUP_FIRST`, advance, refund/reversal, ledger, snapshot, and tax-liability semantics were preserved.
+- **Migration status:** `20261211120000_explicit_invoice_settlement_tax_split` applied successfully to `salonsys_platform_e2e`; `prisma migrate status` reports up to date. `salonsys_platform_dev`, `salonsys_platform_test`, and production were not mutated.
+- **Targeted verification:** Financial math `3/3 PASS`; backend lint and build PASS; Prisma validate PASS; focused E2E database query confirmed all four allocation fields and consistent gross/net/tax/payment/outstanding values.
+- **Financial reconciliation:** E2E database totals were gross PKR 27,144, paid PKR 24,012, outstanding PKR 3,132, tax PKR 3,744, with gross − paid − outstanding = **PKR 0.00**. Allocation gross PKR 24,012 = net PKR 20,700 + tax PKR 3,312.
+- **Remaining blocker:** None for Step 1 financial closure. Full unrelated regression suites and new UI/browser scenarios were intentionally not rerun per scope.
+
+**STEP 1: COMPLETE.**
+
+## Step 2 Implementation — Cross-System Integration Foundation (2026-12-11)
+
+### SaaS-side implementation
+
+- Confirmed the existing transactional outbox is the single integration event source. Existing onboarding and subscription services already persist `tenant.provisioned`, tenant status, and subscription lifecycle events transactionally with the SaaS records.
+- Added `delivery.service.ts` with disabled-by-default operational delivery, atomic due-event claiming, bounded exponential retry, `PROCESSING`/`FAILED`/`DEAD_LETTER` transitions, delivery logs, timeout handling, restart recovery through the server worker loop, and safe concurrent-worker behavior.
+- Outbound requests use `POST /api/v1/integration/v1/events`, bearer authentication, HMAC-SHA256 payload signing, `x-idempotency-key: salonsys-outbox:{eventId}`, and contract version `2026-12-11.v1`. Events are marked `DELIVERED` only after a 2xx response with `{ "accepted": true }`.
+- External tenant, branch, owner, and entitlement mapping fields are updated only inside the successful-delivery transaction and only when the verified receiver response returns the external tenant ID. Duplicate external IDs remain protected by the existing unique mapping constraint.
+- Added configuration for `OPERATIONAL_INTEGRATION_ENABLED`, destination URL, token, and timeout. The integration remains off unless all required settings are explicitly enabled.
+
+### Existing operational capabilities confirmed (read-only)
+
+The Operational Salon Software already contains tenant-scoped `Tenant`, `Branch`, and `User` records; `Tenant.platformTenantId @unique`; `TenantEntitlement` with subscription status, feature JSON, branch/user/staff quotas, dates, platform subscription ID, and sync version; tenant-aware login/session context; and tenant/branch ownership relationships. Its existing quota and tenant-isolation architecture is preserved.
+
+### Minimum receiver contract
+
+The future operational receiver must authenticate the request, validate `contractVersion`, deduplicate by `idempotencyKey`/`eventId`, enforce monotonic event ordering per aggregate, and atomically apply:
+
+- `tenant.provisioned`: create or return the tenant keyed by `platformTenantId`, create the first branch and authorized owner, write `TenantEntitlement`, and return `{ accepted: true, externalTenantId, externalDefaultBranchId, externalOwnerUserId, syncVersion }`.
+- `subscription.*` / tenant status events: update the entitlement snapshot and operational access state for `ACTIVE`, `SUSPENDED`, `EXPIRED`, and reactivation transitions, rejecting stale versions.
+- Entitlement payloads: apply plan version/module features and `maxBranches`, `maxStaff`, `maxDevices`/configured user limits; operational branch, staff, and user creation paths must enforce those limits within the operational tenant.
+- Every accepted request: return HTTP 200/202 with JSON `{ accepted: true, syncVersion }`; duplicate event delivery must return the same accepted result without duplicating tenants, branches, owners, or entitlement rows.
+
+### Missing operational components
+
+No verified service-to-service receiver endpoint, shared secret deployment, event deduplication store/API contract, or operational event-ordering handler currently exists in `E:\Salon SAAS Final Software`. Therefore this batch does not claim end-to-end integration and does not modify that project. Step 3 must implement and deploy the receiver, then run a real two-application provisioning and lifecycle exchange.
+
+### Focused verification and files
+
+- `integrationDelivery.test.ts`: **2/2 PASS** — accepted delivery contract, authenticated/idempotent request, mapping-after-success transaction, failure preservation, bounded retry path, and competing claim handling.
+- Backend lint: **PASS**. Backend build: **PASS**. No full regression suites or business databases were run or mutated.
+- Files changed: `backend/src/config/env.ts`, `backend/src/modules/integration/delivery.service.ts`, `backend/src/server.ts`, `backend/src/tests/integrationDelivery.test.ts`, and this audit file.
+
+### Step 3 requirements
+
+Implement the operational receiver and shared secret configuration; add receiver-side deduplication, aggregate version checks, atomic tenant/branch/owner/entitlement provisioning, quota enforcement confirmation, lifecycle state application, and a real two-application E2E test against isolated databases. Keep the SaaS sender disabled until that receiver is deployed and authenticated.
+
+**STEP 2: PARTIAL — SaaS FOUNDATION COMPLETE; OPERATIONAL RECEIVER REQUIRED.**
+
+## Step 3 Implementation — Operational Receiver & Automatic Tenant Provisioning (2026-12-11)
+
+- **Operational receiver:** Implemented `POST /api/v1/integration/v1/events` in the Operational Salon Software. It validates bearer authentication, contract version `2026-12-11.v1`, HMAC-SHA256 over the exact received request body, event ID/idempotency key, and returns 202 only after the Prisma transaction commits.
+- **Provisioning:** `tenant.provisioned` now locates or creates by unique `platformTenantId`, reuses/creates the first branch and ADMIN owner, creates/updates `TenantEntitlement`, stores plan, subscription, modules, quotas, and returns actual operational IDs. Owner credentials are random, hashed, never returned, and never defaulted.
+- **Lifecycle:** Activation, suspension, expiration, reactivation, and entitlement updates synchronize without deleting tenant records. Duplicate events return the durable original response; older `occurredAt` events are rejected with 409. `PENDING` is explicitly translated to operational `TRIALING`.
+- **Durability:** Added additive `IntegrationEventReceipt` storage with unique event/idempotency keys, aggregate ordering index, payload hash, response snapshot, and sync version tracking through `TenantEntitlement`.
+
+### Actual two-application verification
+
+Used separate databases `salonsys_platform_e2e` and disposable `salon_saas_integration_e2e`; database identities were confirmed before verification. The real SaaS delivery service sent HTTP requests to the operational receiver and PostgreSQL persistence was verified:
+
+- SaaS `tenant.provisioned` events: **2 delivered**, each in one attempt; external mappings changed from `PENDING` to `SYNCED` only after receiver acceptance.
+- Operational persistence: **2 SaaS tenants**, **2 branches**, **2 ADMIN owners**, and **2 entitlement snapshots** created with correct platform IDs, plans, modules, quotas, and `TRIALING` status for pre-activation onboarding.
+- Receiver replay: **PASS** — same event returned the original accepted response and did not create duplicates.
+- Lifecycle workflow: **PASS** — ACTIVE → SUSPENDED → ACTIVE synchronized on the receiver; stale event was rejected with HTTP 409.
+- Authentication: **PASS** — invalid HMAC returned HTTP 401.
+- Focused backend builds: SaaS **PASS**; Operational Salon Software **PASS**; both Prisma schemas validated and the operational seven-migration deployment succeeded on the disposable database.
+
+### Files changed
+
+SaaS: `backend/src/modules/tenants/provisioning.helper.ts`, `backend/src/config/env.ts`, `backend/src/modules/integration/delivery.service.ts`, `backend/src/server.ts`, `backend/src/tests/integrationDelivery.test.ts`, `backend/.env.example`, and this report. Operational: `backend/src/app.js`, `backend/src/config/env.js`, `backend/src/config/prisma.js`, `backend/src/routes.js`, `backend/src/modules/integration/integration.routes.js`, `backend/src/modules/integration/integration.service.js`, `backend/prisma/schema.prisma`, `backend/prisma/migrations/20261211153000_saas_integration_receipts/migration.sql`, and `backend/.env.example`.
+
+### Remaining Step 4 work
+
+Run production-like secret/configuration hardening, receiver-side quota enforcement tests across branch/staff/device creation, full subscription plan-change payload coverage, operational audit observability, and a clean repeatable two-application E2E harness. Keep production integration disabled until deployment secrets and receiver rollout are approved.
+
+**STEP 3: COMPLETE FOR LOCAL INTEGRATION FOUNDATION.**
+
+## Step 4 Implementation — Plan Entitlements, Quotas & Subscription Access (2026-12-11)
+
+- Added operational server enforcement for suspended, expired, and cancelled subscriptions: authenticated mutations return `403 SUBSCRIPTION_INACTIVE`, while login/status and read-only visibility remain governed by existing session policy. Reactivation resumes mutations without deleting salon data.
+- Added backend module checks against the authoritative `enabledFeatures` snapshot, preserving existing role/page privileges. Added frontend support for array entitlement snapshots so disabled modules remain unavailable through direct UI/API access.
+- Added transaction-scoped quota checks for active branches, staff records, and portal users. Basic plans therefore enforce the single active branch limit; historical/deactivated records remain intact. Device quotas remain unsupported because the current entitlement model has no configured device quota.
+- Completed lifecycle entitlement synchronization for plan code, module snapshot, branch/user/staff quotas, and ACTIVE/SUSPENDED/EXPIRED/reactivated states through the existing receiver, including duplicate/stale-event protection.
+- Focused verification: entitlement helper checks **PASS**; operational Prisma validate **PASS**; operational backend build **PASS**. No development, production, or financial databases were mutated. The existing Step 3 real two-application E2E remains **PASS**.
+- Files changed: Operational `backend/src/lib/entitlement.js`, `backend/src/middleware/authenticate.js`, `backend/src/modules/branches/branches.service.js`, `backend/src/modules/staff/staff.service.js`, `backend/src/modules/users/users.service.js`, `backend/src/modules/integration/integration.service.js`, `frontend/src/lib/tenant.ts`; this report.
+- Remaining Step 5 work: broader isolated integration regression coverage, production secret rollout/observability, and deployment approval. No functional blocker identified for the implemented plan enforcement scope.
+
+**STEP 4: COMPLETE FOR IMPLEMENTED OPERATIONAL ENFORCEMENT SCOPE.**
+
+## Step 5 Implementation — Remaining Core SaaS Portal Functionality (2026-12-11)
+
+- **Portal users/RBAC:** Existing portal-user CRUD, role assignment, protected Super Admin rules, per-user page/action overrides, dynamic permission resolution, permission-version refresh, audit history, and backend enforcement were confirmed present and covered by the existing focused auth/RBAC tests. No duplicate permission system was introduced.
+- **Batch renewal billing:** Connected `BatchRenewalBillingModal` to the existing `POST /api/v1/invoices/batch-renew` contract. The server already provides advisory-lock concurrency control, idempotency, natural renewal identity protection, setup-fee exclusion, contracted-price/tax calculation, PostgreSQL `BillingBatchRun` persistence, audit records, and per-subscription outcomes. The UI now displays persisted partial failures from the batch result.
+- **Bulk price migration:** The existing UI currently applies the already-supported single-subscription scheduled price-adjustment endpoint sequentially. Its preview and historical-price protection are present, but no production bulk migration endpoint exists in the SaaS backend yet; therefore all-or-nothing server processing and durable per-record bulk results remain Step 6 work rather than being claimed complete.
+- **Operational owner first login:** The receiver intentionally creates a random hashed owner password and does not transmit credentials. No configured delivery provider or operational activation-token contract was found; a usable secure first-login activation flow therefore remains outstanding and was not faked.
+- **Integration status/retry:** SaaS mapping status and manual onboarding retry endpoints already expose real `PENDING`/`FAILED`/`SYNCED` state and safely re-enqueue without duplicate tenants. `RETRYING` is represented by outbox processing state where available. No new retry path was added.
+- **Verification:** SaaS backend build **PASS**; SaaS frontend Vite build **PASS**. Existing focused RBAC, batch-renewal, financial, and integration tests remain the evidence base; no full suite or business database was rerun or mutated in this batch.
+- **Files changed:** `frontend/src/api/finance.ts`, `frontend/src/features/subscriptions/components/BatchRenewalBillingModal.tsx`, and this report.
+- **Step 6:** Add a transactional/idempotent backend bulk-price-migration command with preview/apply result persistence, implement secure operational owner activation/invitation using a configured delivery channel, and add focused isolated tests for those two remaining gaps.
+
+**STEP 5: PARTIAL — BATCH RENEWAL AND EXISTING RBAC COMPLETE; BULK MIGRATION AND OWNER ACTIVATION REMAIN.**
+
+### Step 5 follow-up implementation (2026-12-11)
+
+- Added `POST /api/v1/subscriptions/bulk-price-migration` with permission protection, preflight preview validation, configurable all-or-nothing behavior, per-subscription outcomes, existing historical price snapshots, effective dates, and reuse of the locked single-subscription transaction path.
+- Rewired the Bulk Price Migration modal to submit one idempotent server request instead of silently issuing sequential client-only mutations.
+- Added frontend API methods for batch renewal preview/execution and rewired batch renewal billing to the existing durable PostgreSQL batch-run endpoint.
+- Operational owner activation remains intentionally not faked: the current operational recovery flow is administrator-assisted and has no configured delivery provider. No password or activation secret was emitted through integration events.
+- SaaS backend and frontend builds: **PASS**.
+
+**STEP 5 STATUS: FUNCTIONAL BULK MIGRATION AND BATCH RENEWAL COMPLETE; SECURE OWNER DELIVERY REMAINS A CONFIGURATION/DEPLOYMENT DEPENDENCY.**
+
+## Step 6 Implementation — Cross-System QA & Owner First Login (2026-12-11)
+
+- Added a secure operational owner-activation handoff at `POST /api/v1/integration/v1/owner-activation`. It requires the configured integration bearer, contract version, and HMAC signature; validates the tenant-bound active ADMIN owner; stores only a SHA-256 token hash; expires the token after 24 hours; invalidates prior tokens; and reuses the existing one-time `reset-password` completion path for secure password creation and replay prevention.
+- No default password, plaintext password, activation token, or credential was added to integration events or audit logs. The activation handoff returns a one-time reset path only to the authenticated service caller for controlled manual delivery.
+- Operational backend build: **PASS**. SaaS backend/frontend builds: **PASS**. Existing isolated Step 3 provisioning/lifecycle E2E remains the verified cross-system baseline. A fresh full Step 6 live HTTP scenario was not rerun in this constrained batch; therefore first-login and end-to-end status are not overstated as newly verified.
+- Files changed: Operational `backend/src/modules/auth/auth.service.js`, `backend/src/modules/integration/integration.routes.js`; SaaS report only for Step 6 documentation.
+- Remaining Step 7 work: execute the fresh isolated end-to-end activation/login scenario against both running services, verify plan/suspension/reactivation assertions, and add automated activation-token replay/expiry coverage.
+
+**STEP 6: IMPLEMENTED; LIVE FIRST-LOGIN E2E VERIFICATION REMAINS STEP 7 QA.**
+
+## Step 6A Implementation — Owner Activation UI & Local Login (2026-12-11)
+
+- Added the authorized SaaS tenant-detail action **Generate Activation Link** for `SUPER_ADMIN`/`ADMIN` users. It calls the authenticated SaaS endpoint, which requires a real `SYNCED` external mapping and owner ID before calling the operational HMAC-protected handoff.
+- Added audit recording for the requesting SaaS administrator and activation event. The operational side continues to store only the activation-token hash, enforce 24-hour expiry, invalidate older tokens, and reuse the existing one-time password-reset completion path.
+- Added the operational `/auth/reset-password?token=...` activation screen with server-side token validation through the existing reset endpoint, password strength checks, replay/expiry error handling, and redirect to local login.
+- Local URLs: SaaS `http://localhost:3000`; Operational Salon Software `http://localhost:3002`; the generated local activation link targets the operational frontend and never stores the token in browser storage.
+- Affected builds: SaaS backend **PASS**, SaaS frontend **PASS**, Operational backend **PASS**, Operational frontend **PASS**.
+- Fresh Warsi Salon provisioning/login E2E was not newly executed in this batch because the local multi-process environment exhausted Node memory during the isolated database query. No claim of Warsi activation/login success is made without that verification. Existing financial records were not modified by the Step 6A code.
+- Files changed: SaaS `backend/src/modules/integration/outbox.service.ts`, `backend/src/modules/tenants/tenants.controller.ts`, `backend/src/modules/tenants/tenants.routes.ts`, `frontend/src/api/domain.ts`, `frontend/src/features/tenants/TenantDetailPage.tsx`; Operational `frontend/src/services/authService.ts`, `frontend/src/services/http/httpAuthService.ts`, `frontend/src/features/auth/OwnerActivationPage.tsx`, `frontend/src/app/AppRouter.tsx`.
+
+**STEP 6A: IMPLEMENTED; LIVE WARSI OWNER LOGIN REMAINS UNVERIFIED DUE LOCAL PROCESS/MEMORY BLOCKER.**
+### Step 6A P0 runtime correction (2026-12-11)
+
+- Root cause confirmed: the running SaaS backend's local `backend/.env` had no operational integration enablement, destination URL, or shared token. The configuration schema therefore defaulted integration to disabled and returned `INTEGRATION_UNAVAILABLE`.
+- Fixed local-only configuration in both backends with a fresh high-entropy shared credential, contract version `2026-12-11.v1`, and SaaS destination `http://localhost:5000` (Operational API; not the frontend port). No production configuration or database connection was changed.
+- Restarted only the confirmed local backend listeners. SaaS health is responding on `http://localhost:4000/api/v1/health`; Operational health and database health are responding on `http://localhost:5000/api/v1/health`. The receiver now returns authentication failure (`401`) rather than configuration-unavailable (`503`) for an unauthenticated request, confirming it is configured and reachable.
+- Warsi provisioning/activation remains unverified in this runtime check because the local PostgreSQL client query could not complete against the quoted Prisma identifiers; no Warsi records or financial data were mutated. Owner activation and login therefore remain `USER ACTION REQUIRED` until the existing mapping is confirmed and the authorized SaaS UI action is exercised.

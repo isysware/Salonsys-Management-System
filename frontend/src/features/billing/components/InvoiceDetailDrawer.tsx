@@ -529,6 +529,15 @@ export function InvoiceDetailDrawer({
                         <span className="font-mono font-bold text-emerald-700 tabular-nums">
                           {formatPKR(alloc.amountPaisa)}
                         </span>
+                        <div className="text-[10px] text-slate-500 font-mono mt-0.5">
+                          Gross component settlement
+                        </div>
+                        {(alloc.setupFeeNetPaisa !== undefined || alloc.subscriptionNetPaisa !== undefined) && (
+                          <div className="text-[10px] text-slate-500 mt-1 space-y-0.5">
+                            <div>Net: {formatPKR((alloc.setupFeeNetPaisa || 0) + (alloc.subscriptionNetPaisa || 0))}</div>
+                            <div>Tax: {formatPKR((alloc.setupTaxPaisa || 0) + (alloc.subscriptionTaxPaisa || 0))}</div>
+                          </div>
+                        )}
                       </div>
                     </div>
                   );
@@ -639,7 +648,9 @@ export function InvoiceDetailDrawer({
                   <div className="flex justify-between py-1">
                     <span className="text-slate-400">Contract Signoff:</span>
                     <span className="text-slate-800">
-                      {invoice.pricingSnapshot.actor} ({invoice.pricingSnapshot.timestamp.slice(0, 10)})
+                      {invoice.pricingSnapshot.actor} ({
+                        invoice.pricingSnapshot.timestamp?.slice(0, 10) || invoice.issueDate
+                      })
                     </span>
                   </div>
                 </>

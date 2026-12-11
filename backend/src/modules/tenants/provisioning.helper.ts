@@ -412,6 +412,7 @@ export async function provisionTenantInsideTransaction(
       timezone: tenant.timezone,
       currency: tenant.currency,
       subscriptionStatus: subscription.status,
+      subscriptionId: subscription.id,
       billingCycle: subscription.billingCycle,
       periodStart: coverage.periodStart,
       periodEnd: coverage.periodEnd,

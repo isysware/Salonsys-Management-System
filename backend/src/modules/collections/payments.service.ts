@@ -268,6 +268,10 @@ export async function applyClearedFundsAndSyncTx(
           setupFeePaisa: breakdown.setupFeePaisa,
           subscriptionPaisa: breakdown.subscriptionPaisa,
           extraBranchPaisa: 0n,
+          setupFeeNetPaisa: breakdown.setupFeeNetPaisa,
+          subscriptionNetPaisa: breakdown.subscriptionNetPaisa,
+          setupTaxPaisa: breakdown.setupTaxPaisa,
+          subscriptionTaxPaisa: breakdown.subscriptionTaxPaisa,
           allocatedAt: isoDateToUtcDate(params.paymentDate),
         },
       });
@@ -337,6 +341,10 @@ export async function applyClearedFundsAndSyncTx(
           setupFeePaisa: breakdown.setupFeePaisa,
           subscriptionPaisa: breakdown.subscriptionPaisa,
           extraBranchPaisa: 0n,
+          setupFeeNetPaisa: breakdown.setupFeeNetPaisa,
+          subscriptionNetPaisa: breakdown.subscriptionNetPaisa,
+          setupTaxPaisa: breakdown.setupTaxPaisa,
+          subscriptionTaxPaisa: breakdown.subscriptionTaxPaisa,
           allocatedAt: isoDateToUtcDate(params.paymentDate),
         },
       });

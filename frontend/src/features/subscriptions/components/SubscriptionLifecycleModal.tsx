@@ -111,9 +111,12 @@ export const SubscriptionLifecycleModal: React.FC<SubscriptionLifecycleModalProp
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, isSubmitting, onClose]);
 
-  if (!isOpen || !subscription) return null;
+  // ── All hooks must run before any early return ──────────────────────────────
+  // These useMemo calls were previously after the `if (!isOpen || !subscription)`
+  // guard, causing "Rendered more hooks than during the previous render" crashes
+  // when the modal opened. Moved above the guard per Rules of Hooks.
 
-  const tenant = (state.tenants || []).find((t) => t.id === subscription.tenantId);
+  const tenant = (state.tenants || []).find((t) => t.id === subscription?.tenantId);
   const tenantInvoices = tenant ? selectTenantInvoices(state, tenant.id) : [];
 
   // Check for unpaid overdue invoices
@@ -133,14 +136,16 @@ export const SubscriptionLifecycleModal: React.FC<SubscriptionLifecycleModalProp
     if (useCustomGraceDate && customGraceUntil) {
       return customGraceUntil;
     }
-    const baseDate = isDateAfter(subscription.currentPeriodEnd, currentDate)
-      ? subscription.currentPeriodEnd
-      : currentDate;
+    const baseDate =
+      subscription && isDateAfter(subscription.currentPeriodEnd, currentDate)
+        ? subscription.currentPeriodEnd
+        : currentDate;
     return addDays(baseDate, graceDays);
   }, [subscription, currentDate, graceDays, useCustomGraceDate, customGraceUntil]);
 
   // Validate form readiness
   const isFormValid = useMemo(() => {
+    if (!subscription) return false;
     const trimmedReason = reason.trim();
     switch (activeAction) {
       case 'GRANT_GRACE':
@@ -164,6 +169,8 @@ export const SubscriptionLifecycleModal: React.FC<SubscriptionLifecycleModalProp
         return false;
     }
   }, [activeAction, reason, overdueInvoices, authorizedOverride, cancelConfirmationText, targetBillingCycle, subscription]);
+
+  if (!isOpen || !subscription) return null;
 
   const handleSubmit = async () => {
     if (!isFormValid || !tenant) return;

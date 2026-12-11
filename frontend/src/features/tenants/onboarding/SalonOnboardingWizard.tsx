@@ -59,6 +59,7 @@ import {
   InitialPaymentMode,
   InitialPaymentFormState,
 } from '../../../domain/calculations/onboardingAdapter';
+import { selectTaxAndDiscountPolicy } from '../../../domain/selectors';
 import {
   Building2,
   Store,
@@ -104,6 +105,7 @@ const STEP_DEFINITIONS = [
 export const SalonOnboardingWizard: React.FC = () => {
   const navigate = useNavigate();
   const { state, executeCommand } = usePlatformStore();
+  const taxPolicy = selectTaxAndDiscountPolicy(state);
   const idempotencyKeyRef = React.useRef<string>(crypto.randomUUID());
   useEffect(() => {
     void plansApi.list().catch(() => {});
@@ -322,12 +324,16 @@ export const SalonOnboardingWizard: React.FC = () => {
         subscriptionDiscountReason: commercial.subscriptionDiscountReason,
         extraBranchesCount,
         extraBranchUnitPricePaisa: commercial.extraBranchUnitPricePaisa,
+        // Tax policy sourced from live SystemSettings (never hardcoded)
+        taxRatePercent: taxPolicy.defaultTaxRatePercent,
+        isTaxInclusive: taxPolicy.isTaxInclusiveDefault,
+        taxPolicyName: taxPolicy.taxLabel,
       });
     } catch (err) {
       console.error('Invoice calculation error in wizard preview:', err);
       return null;
     }
-  }, [business.name, commercial, branches.length, effectivePlanVersion]);
+  }, [business.name, commercial, branches.length, effectivePlanVersion, taxPolicy]);
 
   // Parsed amount in paisa
   const parsedPaymentAmountPaisa: number = useMemo(() => {

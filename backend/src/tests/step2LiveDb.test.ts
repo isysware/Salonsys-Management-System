@@ -8,12 +8,14 @@ import { createApp } from '../app.js';
 import { resetEnvCache } from '../config/env.js';
 import { hashPassword } from '../lib/security.js';
 import { resetAllRateLimiters } from '../middleware/rateLimit.js';
+import { assertConnectedDatabase, requireDatabaseTarget } from '../config/databaseTarget.js';
 
 function buildIsolatedTestDbUrl(): string | null {
   const baseUrl = process.env.DATABASE_URL;
   if (!baseUrl) return null;
   const parsed = new URL(baseUrl);
   parsed.pathname = '/salonsys_platform_test';
+  requireDatabaseTarget(parsed.toString(), 'salonsys_platform_test');
   return parsed.toString();
 }
 
@@ -67,6 +69,7 @@ describeLive('Step 2 Live PostgreSQL Integration Suite (Isolated salonsys_platfo
     prisma = new PrismaClient({
       datasources: { db: { url: testDbUrl } },
     });
+    await assertConnectedDatabase(prisma, 'salonsys_platform_test');
 
     // Clean slate inside isolated test DB only
     await prisma.$executeRawUnsafe(`

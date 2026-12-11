@@ -76,23 +76,18 @@ export const BatchRenewalBillingModal: React.FC<BatchRenewalBillingModalProps> =
     setFailures([]);
 
     try {
-      let count = 0;
-      let totalPaisa = 0;
-      const failedBatches: Array<{ salonName: string; reason: string }> = [];
-
-      for (const item of dueItems) {
-        try {
-          const payload = { subscriptionId: item.subscription.id, asOfDate: currentDate, leadTimeDays };
-          const issued = await invoicesApi.createRenewal(payload, submissionKey(payload));
-          count++;
-          totalPaisa += issued.totalPaisa;
-        } catch (err: unknown) {
-          failedBatches.push({
-            salonName: item.tenant.name,
-            reason: err instanceof ApiError ? err.message : (err as Error).message || 'Generation rejected by billing validator',
-          });
-        }
-      }
+      const selectedIds = dueItems.map((item) => item.subscription.id);
+      const payload = { subscriptionIds: selectedIds, asOfDate: currentDate, leadTimeDays };
+      const result = await invoicesApi.executeBatchRenewal(payload, submissionKey(payload));
+      const batch = (result as { batchRun?: { createdCount?: number; outcomes?: Array<{ outcome?: string; tenantName?: string; message?: string }> } }).batchRun;
+      const outcomes = batch?.outcomes || [];
+      const count = Number(batch?.createdCount || 0);
+      const totalPaisa = outcomes.reduce((sum, outcome) => {
+        return sum + Number((outcome as { grossTotalPaisa?: number }).grossTotalPaisa || 0);
+      }, 0);
+      const failedBatches = outcomes
+        .filter((outcome) => outcome.outcome === 'FAILED' || outcome.outcome === 'SKIPPED')
+        .map((outcome) => ({ salonName: outcome.tenantName || 'Selected salon', reason: outcome.message || 'Billing run did not create an invoice' }));
 
       setGeneratedCount(count);
       setGeneratedTotalPaisa(totalPaisa);

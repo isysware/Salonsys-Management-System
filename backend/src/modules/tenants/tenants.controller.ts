@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { UnauthorizedError } from '../../lib/errors.js';
 import {
   getTenantIntegrationDetails,
+  requestOwnerActivation,
   updateTenantExternalMapping,
 } from '../integration/outbox.service.js';
 import {
@@ -500,6 +501,9 @@ export function createTenantsController(prisma: PrismaClient) {
       } catch (err) {
         next(err);
       }
+    },
+    ownerActivation: async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+      try { if (!req.auth) throw new UnauthorizedError(); const id = UuidSchema.parse(req.params.id); const data = await requestOwnerActivation(prisma, req.auth, id); res.status(200).json({ success: true, data }); } catch (err) { next(err); }
     },
   };
 }

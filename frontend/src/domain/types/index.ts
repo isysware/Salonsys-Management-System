@@ -404,6 +404,13 @@ export interface InvoicePaymentAllocation {
   amountPaisa: number;
   allocatedAt: string;
   sourceType: 'CLEARED_PAYMENT' | 'CUSTOMER_ADVANCE' | 'CREDIT_NOTE';
+  setupFeePaisa?: number;
+  subscriptionPaisa?: number;
+  extraBranchPaisa?: number;
+  setupFeeNetPaisa?: number;
+  subscriptionNetPaisa?: number;
+  setupTaxPaisa?: number;
+  subscriptionTaxPaisa?: number;
   tenantId: string;
   lineAllocations?: {
     setupFeePaisa?: number;

@@ -15,6 +15,10 @@ export const invoicesApi = {
     const result = await api.post<{ invoice: Dto }>('/api/v1/invoices/renew', payload, { idempotencyKey });
     return mapInvoice((await api.get<{ invoice: Dto }>(`/api/v1/invoices/${result.invoice.id}`)).invoice);
   },
+  previewBatchRenewal: (payload: unknown) =>
+    api.post<unknown>('/api/v1/invoices/batch-renew/preview', payload),
+  executeBatchRenewal: (payload: unknown, idempotencyKey?: string) =>
+    api.post<unknown>('/api/v1/invoices/batch-renew', payload, { idempotencyKey }),
   applyCreditNote: (invoiceId: string, payload: unknown) =>
     api.post<unknown>(`/api/v1/invoices/${invoiceId}/credit-notes`, payload),
 };

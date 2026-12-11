@@ -1273,9 +1273,14 @@ model InvoiceAllocation {
   tenantId          String               @db.Uuid
   sourceType        AllocationSourceType
   amountPaisa       BigInt               @db.BigInt
+  // Component settlement is gross (base + tax); these fields make the accounting split explicit.
   setupFeePaisa     BigInt               @default(0) @db.BigInt
   subscriptionPaisa BigInt               @default(0) @db.BigInt
   extraBranchPaisa  BigInt               @default(0) @db.BigInt
+  setupFeeNetPaisa  BigInt               @default(0) @db.BigInt
+  subscriptionNetPaisa BigInt            @default(0) @db.BigInt
+  setupTaxPaisa     BigInt               @default(0) @db.BigInt
+  subscriptionTaxPaisa BigInt            @default(0) @db.BigInt
   unwoundAmountPaisa BigInt              @default(0) @db.BigInt
   isReversed        Boolean              @default(false)
   reversedAt        DateTime?            @db.Timestamptz(6)

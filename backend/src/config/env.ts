@@ -57,6 +57,15 @@ const EnvSchema = z.object({
   S3_PROOF_REGION: z.string().trim().optional(),
   S3_PROOF_ACCESS_KEY_ID: z.string().trim().optional(),
   S3_PROOF_SECRET_ACCESS_KEY: z.string().trim().optional(),
+
+  // SaaS -> Operational Salon Software integration (disabled until receiver exists)
+  OPERATIONAL_INTEGRATION_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
+  OPERATIONAL_INTEGRATION_URL: z.string().trim().url().optional(),
+  OPERATIONAL_INTEGRATION_TOKEN: z.string().trim().min(16).optional(),
+  OPERATIONAL_INTEGRATION_TIMEOUT_MS: z.coerce.number().int().min(500).max(60000).default(10000),
 });
 
 export type AppEnv = Omit<z.infer<typeof EnvSchema>, 'JWT_ACCESS_SECRET' | 'COOKIE_SECURE'> & {

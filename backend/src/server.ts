@@ -1,7 +1,8 @@
 import { createApp } from './app.js';
 import { getEnv, maskDatabaseUrl } from './config/env.js';
-import { disconnectPrisma } from './database/prisma.js';
+import { disconnectPrisma, getPrisma } from './database/prisma.js';
 import { logger } from './lib/logger.js';
+import { processOutboxBatch } from './modules/integration/delivery.service.js';
 
 const env = getEnv();
 const app = createApp();
@@ -17,7 +18,14 @@ const server = app.listen(env.PORT, env.HOST, () => {
     },
     'SalonSys SaaS Platform Backend listening (Step 1 Infrastructure Mode)'
   );
+  if (env.OPERATIONAL_INTEGRATION_ENABLED) {
+    void processOutboxBatch(getPrisma()).catch((error) => logger.error({ error }, 'Initial integration outbox delivery failed.'));
+    setInterval(() => {
+      void processOutboxBatch(getPrisma()).catch((error) => logger.error({ error }, 'Integration outbox delivery failed.'));
+    }, 5_000).unref();
+  }
 });
+
 
 async function shutdown(signal: string): Promise<void> {
   logger.info({ signal }, 'Shutdown signal received. Closing HTTP server...');

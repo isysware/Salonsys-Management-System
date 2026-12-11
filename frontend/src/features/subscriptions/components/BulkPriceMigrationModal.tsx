@@ -179,16 +179,15 @@ export const BulkPriceMigrationModal: React.FC<BulkPriceMigrationModalProps> = (
     setErrorMsg(null);
 
     try {
-      const selectedSubs = state.subscriptions.filter(
-        (s) => selectedTenantIds.includes(s.tenantId) && s.status !== 'CANCELLED'
-      );
-      for (const sub of selectedSubs) {
-        await subscriptionsApi.priceAdjustment(sub.id, {
-          targetPlanVersionId: targetVersion.id,
-          timing: 'NEXT_RENEWAL',
-          reason: reason.trim(),
-        });
-      }
+      const selectedSubs = state.subscriptions.filter((s) => selectedTenantIds.includes(s.tenantId) && s.status !== 'CANCELLED');
+      const targetMonthlyPaisa = targetVersion.monthlyPricePaisa;
+      await subscriptionsApi.bulkPriceMigration({
+        subscriptionIds: selectedSubs.map((s) => s.id),
+        newMonthlyPaisa: targetMonthlyPaisa,
+        timing: 'NEXT_RENEWAL',
+        reason: reason.trim(),
+        allOrNothing: true,
+      }, `bulk-price-migration:${targetVersion.id}:${selectedSubs.map((s) => s.id).sort().join(',')}`);
 
       onSuccess?.();
       onClose();

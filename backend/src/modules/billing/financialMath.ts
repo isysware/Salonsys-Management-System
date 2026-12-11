@@ -546,6 +546,10 @@ export function computeSetupFirstBreakdown(params: {
 }): {
   setupFeePaisa: bigint;
   subscriptionPaisa: bigint;
+  setupFeeNetPaisa: bigint;
+  subscriptionNetPaisa: bigint;
+  setupTaxPaisa: bigint;
+  subscriptionTaxPaisa: bigint;
 } {
   if (params.allocationAmountPaisa <= 0n) {
     throw new ValidationError('Allocation amount must be strictly positive.');
@@ -557,10 +561,18 @@ export function computeSetupFirstBreakdown(params: {
   }
 
   let setupCollectible = 0n;
+  let setupNetCollectible = 0n;
+  let subscriptionGrossCollectible = 0n;
+  let subscriptionNetCollectible = 0n;
   for (const line of params.invoiceLines) {
+    const net = line.subtotalPaisa - line.discountPaisa;
+    const gross = net + (params.isTaxInclusive ? 0n : line.taxPaisa);
     if (line.purpose === 'SETUP_FEE') {
-      setupCollectible +=
-        line.subtotalPaisa - line.discountPaisa + (params.isTaxInclusive ? 0n : line.taxPaisa);
+      setupCollectible += gross;
+      setupNetCollectible += net;
+    } else if (line.purpose === 'SUBSCRIPTION' || line.purpose === 'EXTRA_BRANCH') {
+      subscriptionGrossCollectible += gross;
+      subscriptionNetCollectible += net;
     }
   }
   for (const cn of params.creditNotes) {
@@ -580,9 +592,23 @@ export function computeSetupFirstBreakdown(params: {
       ? params.allocationAmountPaisa
       : remainingSetup;
   const subscriptionPortion = params.allocationAmountPaisa - setupPortion;
+  const setupFeeNetPaisa =
+    setupPortion === 0n || setupCollectible === 0n
+      ? 0n
+      : (setupPortion * setupNetCollectible) / setupCollectible;
+  const setupTaxPaisa = setupPortion - setupFeeNetPaisa;
+  const subscriptionNetPaisa =
+    subscriptionPortion === 0n || subscriptionGrossCollectible === 0n
+      ? 0n
+      : (subscriptionPortion * subscriptionNetCollectible) / subscriptionGrossCollectible;
+  const subscriptionTaxPaisa = subscriptionPortion - subscriptionNetPaisa;
 
   return {
     setupFeePaisa: setupPortion,
     subscriptionPaisa: subscriptionPortion,
+    setupFeeNetPaisa,
+    subscriptionNetPaisa,
+    setupTaxPaisa,
+    subscriptionTaxPaisa,
   };
 }

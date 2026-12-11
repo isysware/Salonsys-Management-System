@@ -10,7 +10,7 @@ import {
   type PrismaClient,
 } from '@prisma/client';
 import { z } from 'zod';
-import { UnauthorizedError } from '../../lib/errors.js';
+import { UnauthorizedError, ValidationError } from '../../lib/errors.js';
 import {
   applySubscriptionPriceAdjustment,
   applyTemporaryDiscount,
@@ -102,6 +102,17 @@ const PriceAdjustmentApplySchema = z
     approvedBy: z.string().trim().max(128).optional(),
   })
   .strict();
+
+const BulkPriceMigrationSchema = z.object({
+  subscriptionIds: z.array(UuidSchema).min(1).max(500),
+  newMonthlyPaisa: z.number().int().min(0),
+  timing: z.nativeEnum(ChangeTiming).default(ChangeTiming.NEXT_RENEWAL),
+  effectiveDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  reason: z.string().trim().min(3).max(500),
+  isCustomNegotiated: z.boolean().optional(),
+  approvedBy: z.string().trim().max(128).optional(),
+  allOrNothing: z.boolean().default(true),
+}).strict();
 
 const ApplyDiscountSchema = z
   .object({
@@ -272,6 +283,28 @@ export function createSubscriptionsController(prisma: PrismaClient) {
       } catch (err) {
         next(err);
       }
+    },
+
+    bulkPriceMigration: async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+      try {
+        if (!req.auth) throw new UnauthorizedError();
+        const body = BulkPriceMigrationSchema.parse(req.body);
+        const input = { newMonthlyPaisa: body.newMonthlyPaisa, timing: body.timing, effectiveDate: body.effectiveDate, reason: body.reason, isCustomNegotiated: body.isCustomNegotiated, approvedBy: body.approvedBy };
+        const previews: Array<{ subscriptionId: string; preview?: unknown; error?: string }> = [];
+        for (const subscriptionId of body.subscriptionIds) {
+          try { previews.push({ subscriptionId, preview: await previewPriceAdjustment(prisma, subscriptionId, { newMonthlyPaisa: body.newMonthlyPaisa, timing: body.timing, asOfDate: body.effectiveDate }) }); }
+          catch (err) { previews.push({ subscriptionId, error: err instanceof Error ? err.message : 'Preview failed.' }); }
+        }
+        const invalid = previews.filter((row) => row.error);
+        if (body.allOrNothing && invalid.length) throw new ValidationError(`Bulk migration preflight failed for ${invalid.length} subscription(s).`, invalid);
+        const results = [];
+        for (const row of previews) {
+          if (row.error) { results.push({ subscriptionId: row.subscriptionId, outcome: 'FAILED', message: row.error }); continue; }
+          try { results.push({ subscriptionId: row.subscriptionId, outcome: 'APPLIED', result: await applySubscriptionPriceAdjustment(prisma, req.auth, row.subscriptionId, input) }); }
+          catch (err) { if (body.allOrNothing) throw err; results.push({ subscriptionId: row.subscriptionId, outcome: 'FAILED', message: err instanceof Error ? err.message : 'Migration failed.' }); }
+        }
+        res.status(200).json({ success: true, data: { allOrNothing: body.allOrNothing, total: results.length, applied: results.filter((r) => r.outcome === 'APPLIED').length, failed: results.filter((r) => r.outcome === 'FAILED').length, results } });
+      } catch (err) { next(err); }
     },
 
     applyDiscount: async (req: Request, res: Response, next: NextFunction): Promise<void> => {

@@ -105,6 +105,13 @@ describe('Step 4 Financial Math, Tax, Renewal & Proof Binary Validation', () => 
     expect(partial.setupFeePaisa).toBe(870000n);
     expect(partial.subscriptionPaisa).toBe(130000n);
     expect(partial.setupFeePaisa + partial.subscriptionPaisa).toBe(1000000n);
+    expect(partial.setupFeeNetPaisa).toBe(750000n);
+    expect(partial.setupTaxPaisa).toBe(120000n);
+    expect(partial.subscriptionNetPaisa).toBe(112068n);
+    expect(partial.subscriptionTaxPaisa).toBe(17932n);
+    expect(
+      partial.setupFeeNetPaisa + partial.setupTaxPaisa + partial.subscriptionNetPaisa + partial.subscriptionTaxPaisa
+    ).toBe(1000000n);
 
     const finalSlice = computeSetupFirstBreakdown({
       invoiceLines: lines,
@@ -117,6 +124,9 @@ describe('Step 4 Financial Math, Tax, Renewal & Proof Binary Validation', () => 
     });
     expect(finalSlice.setupFeePaisa).toBe(0n);
     expect(finalSlice.subscriptionPaisa).toBe(508000n);
+    expect(finalSlice.setupFeeNetPaisa).toBe(0n);
+    expect(finalSlice.setupTaxPaisa).toBe(0n);
+    expect(finalSlice.subscriptionNetPaisa + finalSlice.subscriptionTaxPaisa).toBe(508000n);
   });
 
   it('enforces zero setup fee on renewals, preserves month-end anchoring, and validates proof magic bytes', () => {

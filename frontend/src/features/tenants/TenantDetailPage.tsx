@@ -64,6 +64,7 @@ import {
   BookOpen,
   ChevronRight,
   Tag,
+  Copy,
 } from 'lucide-react';
 
 export const TenantDetailPage: React.FC = () => {
@@ -90,6 +91,19 @@ export const TenantDetailPage: React.FC = () => {
   const [isPriceModalOpen, setIsPriceModalOpen] = useState(false);
   const [isReceivePaymentModalOpen, setIsReceivePaymentModalOpen] = useState(false);
   const [selectedInvoiceForDetail, setSelectedInvoiceForDetail] = useState<Invoice | null>(null);
+  const [activation, setActivation] = useState<{ url: string; expiresAt: string } | null>(null);
+  const [activationBusy, setActivationBusy] = useState(false);
+  const [activationError, setActivationError] = useState<string | null>(null);
+  const canIssueActivation = ['SUPER_ADMIN', 'ADMIN'].includes(String((state.currentPortalUser as any)?.role || ''));
+  const generateActivation = async () => {
+    if (!tenantId) return;
+    setActivationBusy(true); setActivationError(null);
+    try {
+      const result = await tenantsApi.generateOwnerActivation(tenantId);
+      setActivation({ url: `http://localhost:3002${result.activationPath}`, expiresAt: result.expiresAt });
+    } catch (error) { setActivationError(error instanceof Error ? error.message : 'Activation link could not be generated.'); }
+    finally { setActivationBusy(false); }
+  };
 
   const handleOpenLifecycle = (action: SubscriptionLifecycleActionType) => {
     setLifecycleAction(action);
@@ -464,7 +478,10 @@ export const TenantDetailPage: React.FC = () => {
                 <span className="font-mono font-semibold text-slate-900">PKR (Rs)</span>
               </div>
             </div>
+            {canIssueActivation && <div className="pt-2 border-t border-slate-100"><button type="button" onClick={generateActivation} disabled={activationBusy} className="inline-flex items-center gap-2 rounded-lg bg-[#9D2558] px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">{activationBusy ? 'Generating…' : 'Generate Activation Link'}</button>{activationError && <p className="mt-2 text-xs text-rose-600">{activationError}</p>}</div>}
           </div>
+
+          {activation && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"><div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl space-y-4"><h2 className="text-lg font-bold text-slate-900">Owner Activation Link</h2><p className="text-sm text-slate-600">Manual local handoff only. This link expires {new Date(activation.expiresAt).toLocaleString()} and can be used once.</p><div className="rounded-lg bg-slate-50 border p-3 text-xs break-all select-all">{activation.url}</div><div className="flex justify-end gap-2"><button type="button" onClick={() => navigator.clipboard.writeText(activation.url)} className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold"><Copy className="w-4 h-4"/>Copy Activation Link</button><button type="button" onClick={() => setActivation(null)} className="rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white">Close</button></div></div></div>}
 
           {/* Primary Owner Information */}
           <div className="p-5 rounded-2xl bg-white/75 backdrop-blur-2xl backdrop-saturate-150 border border-white/90 shadow-2xs space-y-4">

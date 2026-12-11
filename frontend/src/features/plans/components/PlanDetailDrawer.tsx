@@ -93,8 +93,11 @@ export const PlanDetailDrawer: React.FC<PlanDetailDrawerProps> = ({
   const [collapsedCategories, setCollapsedCategories] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
-    setActiveTab(initialTab);
-  }, [initialTab, plan?.id]);
+    // Reset to the requested tab every time the drawer opens (previously the
+    // effect deps [initialTab, plan?.id] did not change on reopen, so the
+    // drawer stayed on whatever tab was last active).
+    if (isOpen) setActiveTab(initialTab);
+  }, [isOpen, initialTab, plan?.id]);
 
   useEffect(() => {
     if (plan) {
@@ -133,11 +136,70 @@ export const PlanDetailDrawer: React.FC<PlanDetailDrawerProps> = ({
     }
   }, [plan, state.simulationSettings.currentDate]);
 
+  // IMPORTANT: All hooks must execute before any conditional early return.
+  // filteredModulesByCategory is computed here (before the `!isOpen || !plan`
+  // guard) so the hook count stays identical across open/closed renders.
+  // Violating this previously caused "Rendered more hooks than during the
+  // previous render" and a full blank-screen React crash when the drawer
+  // was opened.
+  const filteredModulesByCategory = useMemo(() => {
+    const query = moduleSearchTerm.trim().toLowerCase();
+    const result: { category: string; modules: typeof ALL_FEATURE_MODULES }[] = [];
+
+    for (const cat of FEATURE_CATEGORIES) {
+      const mods = ALL_FEATURE_MODULES.filter((m) => {
+        if (m.category !== cat) return false;
+        if (!query) return true;
+        return (
+          m.name.toLowerCase().includes(query) ||
+          m.description.toLowerCase().includes(query) ||
+          m.key.toLowerCase().includes(query)
+        );
+      });
+      if (mods.length > 0) {
+        result.push({ category: cat, modules: mods });
+      }
+    }
+    return result;
+  }, [moduleSearchTerm]);
+
   if (!isOpen || !plan) return null;
 
   const currentVersion = plan.currentVersion;
   const isBasic = plan.code === 'BASIC';
   const hasDraft = Boolean(plan.draftVersion);
+
+  // Recoverable guard: a plan without a published current version must show
+  // a meaningful error instead of crashing the whole React tree.
+  if (!currentVersion) {
+    return (
+      <div className="fixed inset-0 z-50 overflow-hidden bg-slate-900/40 backdrop-blur-sm flex justify-end">
+        <div className="w-full max-w-3xl bg-white dark:bg-slate-900 h-full shadow-2xl flex flex-col border-l border-slate-200 dark:border-slate-800">
+          <div className="p-6 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+            <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+              {plan.name} ({plan.code})
+            </h2>
+            <button
+              onClick={onClose}
+              className="p-2 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+          <div className="p-6">
+            <div className="p-4 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 text-rose-800 dark:text-rose-300 text-xs flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+              <div>
+                <strong className="block">Plan version data unavailable.</strong>
+                The published commercial version for this plan could not be loaded from the backend.
+                Close this drawer and retry; if the problem persists, verify the plan records in PostgreSQL.
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // Strict PKR currency parser helper
   const parseStrictPKRInput = (input: string, fieldName: string): { valid: boolean; paisa?: number; error?: string } => {
@@ -307,27 +369,6 @@ export const PlanDetailDrawer: React.FC<PlanDetailDrawerProps> = ({
     const deps = FEATURE_DEPENDENCIES[key] || [];
     return deps.filter((d) => !currentActiveKeys.includes(d.requiredFeature));
   };
-
-  const filteredModulesByCategory = useMemo(() => {
-    const query = moduleSearchTerm.trim().toLowerCase();
-    const result: { category: string; modules: typeof ALL_FEATURE_MODULES }[] = [];
-
-    for (const cat of FEATURE_CATEGORIES) {
-      const mods = ALL_FEATURE_MODULES.filter((m) => {
-        if (m.category !== cat) return false;
-        if (!query) return true;
-        return (
-          m.name.toLowerCase().includes(query) ||
-          m.description.toLowerCase().includes(query) ||
-          m.key.toLowerCase().includes(query)
-        );
-      });
-      if (mods.length > 0) {
-        result.push({ category: cat, modules: mods });
-      }
-    }
-    return result;
-  }, [moduleSearchTerm]);
 
   const handleStartDraft = async () => {
     try {

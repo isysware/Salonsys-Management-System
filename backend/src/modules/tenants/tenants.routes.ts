@@ -145,6 +145,7 @@ export function createTenantsRouter(prisma: PrismaClient): Router {
     requirePagePermission('CLIENTS_DETAIL', 'EDIT'),
     controller.updateIntegration
   );
+  router.post('/:id/owner-activation', auth, requirePagePermission('CLIENTS_DETAIL', 'EDIT'), controller.ownerActivation);
 
   return router;
 }

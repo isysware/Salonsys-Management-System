@@ -1,8 +1,10 @@
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
+import { getEnv } from '../../config/env.js';
 import type { OutboxDeliveryStatus, Prisma, PrismaClient } from '@prisma/client';
 import { ConflictError, NotFoundError } from '../../lib/errors.js';
 import type { AuthenticatedActorContext } from '../../types/express.js';
 import { recordAuditEvent, type PrismaTx } from '../audit/audit.service.js';
+import { INTEGRATION_CONTRACT_VERSION } from './delivery.service.js';
 
 function canonicalJson(value: unknown): string {
   if (value === null || typeof value !== 'object') {
@@ -189,6 +191,20 @@ export async function getTenantIntegrationDetails(prisma: PrismaClient, tenantId
       deliveryLogs: e.deliveryLogs,
     })),
   };
+}
+
+export async function requestOwnerActivation(prisma: PrismaClient, actor: AuthenticatedActorContext, tenantId: string) {
+  const env = getEnv();
+  if (!env.OPERATIONAL_INTEGRATION_ENABLED || !env.OPERATIONAL_INTEGRATION_URL || !env.OPERATIONAL_INTEGRATION_TOKEN) throw new ConflictError('Operational integration is not enabled or configured.', undefined, 'INTEGRATION_UNAVAILABLE');
+  const mapping = await prisma.externalAppTenantMapping.findUnique({ where: { tenantId } });
+  if (!mapping || mapping.syncStatus !== 'SYNCED' || !mapping.externalTenantId || !mapping.externalOwnerUserId) throw new ConflictError('Salon is not fully provisioned in the operational system.', { syncStatus: mapping?.syncStatus ?? 'MISSING' }, 'OPERATIONAL_NOT_SYNCED');
+  const body = JSON.stringify({ tenantId: mapping.externalTenantId, ownerUserId: mapping.externalOwnerUserId });
+  const signature = createHmac('sha256', env.OPERATIONAL_INTEGRATION_TOKEN).update(body).digest('hex');
+  const response = await fetch(`${env.OPERATIONAL_INTEGRATION_URL.replace(/\/$/, '')}/api/v1/integration/v1/owner-activation`, { method: 'POST', headers: { authorization: `Bearer ${env.OPERATIONAL_INTEGRATION_TOKEN}`, 'content-type': 'application/json', 'x-salonsys-contract-version': INTEGRATION_CONTRACT_VERSION, 'x-salonsys-event-signature': signature }, body, signal: AbortSignal.timeout(env.OPERATIONAL_INTEGRATION_TIMEOUT_MS) });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || result.accepted !== true || typeof result.activationPath !== 'string') throw new ConflictError(result.error || 'Operational owner activation was rejected.', undefined, 'OWNER_ACTIVATION_FAILED');
+  await recordAuditEvent(prisma, { actorId: actor.userId, actorName: actor.name, actorRole: actor.roleCode, action: 'OWNER_ACTIVATION_LINK_GENERATED', entity: 'Tenant', entityId: tenantId, eventType: 'integration', details: { externalTenantId: mapping.externalTenantId, externalOwnerUserId: mapping.externalOwnerUserId, expiresAt: result.expiresAt }, ipAddress: actor.ipAddress, correlationId: actor.correlationId });
+  return { activationPath: result.activationPath, expiresAt: result.expiresAt, syncStatus: mapping.syncStatus };
 }
 
 export async function updateTenantExternalMapping(

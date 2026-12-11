@@ -39,6 +39,7 @@ export const tenantsApi = {
     api.patch<unknown>(`/api/v1/tenants/onboarding/drafts/${draftId}`, payload),
   submitOnboardingDraft: (draftId: string, payload?: unknown, idempotencyKey?: string) =>
     api.post<unknown>(`/api/v1/tenants/onboarding/drafts/${draftId}/submit`, payload, { idempotencyKey }),
+  generateOwnerActivation: (id: string) => api.post<{ activationPath: string; expiresAt: string; syncStatus: string }>(`/api/v1/tenants/${id}/owner-activation`),
 };
 
 export const subscriptionsApi = {
@@ -53,6 +54,8 @@ export const subscriptionsApi = {
     api.post<unknown>(`/api/v1/subscriptions/${id}/scheduled-changes`, payload),
   priceAdjustment: (id: string, payload: unknown) =>
     api.post<unknown>(`/api/v1/subscriptions/${id}/price-adjustments`, payload),
+  bulkPriceMigration: (payload: unknown, idempotencyKey?: string) =>
+    api.post<unknown>('/api/v1/subscriptions/bulk-price-migration', payload, { idempotencyKey }),
   cancelScheduledChange: async (id: string) => {
     const detail = await api.get<Dto>(`/api/v1/subscriptions/${id}`);
     const change = detail.scheduledChanges.find((row: Dto) => row.status === 'PENDING' && row.changeKind === 'PLAN_CHANGE');

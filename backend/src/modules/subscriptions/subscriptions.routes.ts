@@ -85,6 +85,12 @@ export function createSubscriptionsRouter(prisma: PrismaClient): Router {
     controller.applyPriceAdjustment
   );
   router.post(
+    '/bulk-price-migration',
+    auth,
+    requirePagePermission('PLANS_BUILDER', 'MANAGE'),
+    controller.bulkPriceMigration
+  );
+  router.post(
     '/:id/discounts',
     auth,
     requirePagePermission('SUBSCRIPTIONS_REGISTER', 'MANAGE'),
