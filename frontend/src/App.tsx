@@ -9,6 +9,7 @@ import { PlatformAppShell } from './components/layout/PlatformAppShell';
 import { PlatformProvider } from './store/PlatformStore';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { LoginPage } from './features/auth/LoginPage';
+import { RequirePermission } from './components/auth/RequirePermission';
 
 // Dynamic code-splitting: Lazy-load routed views to optimize initial bundle size
 const ExecutiveDashboard = React.lazy(() => import('./features/dashboard/ExecutiveDashboard').then(m => ({ default: m.ExecutiveDashboard })));
@@ -29,13 +30,11 @@ const PaymentAccountsPage = React.lazy(() => import('./features/finance/PaymentA
 const AccountTransactionsPage = React.lazy(() => import('./features/finance/AccountTransactionsPage').then(m => ({ default: m.AccountTransactionsPage })));
 const CreditsAndAdjustmentsPage = React.lazy(() => import('./features/finance/CreditsAndAdjustmentsPage').then(m => ({ default: m.CreditsAndAdjustmentsPage })));
 const ReportsCenterPage = React.lazy(() => import('./features/reports/ReportsCenterPage').then(m => ({ default: m.ReportsCenterPage })));
-const DetailedIncomeReportPage = React.lazy(() => import('./features/reports/DetailedIncomeReportPage').then(m => ({ default: m.DetailedIncomeReportPage })));
-const SalonGrowthReportPage = React.lazy(() => import('./features/reports/SalonGrowthReportPage').then(m => ({ default: m.SalonGrowthReportPage })));
-const OutstandingReceivablesReportPage = React.lazy(() => import('./features/reports/OutstandingReceivablesReportPage').then(m => ({ default: m.OutstandingReceivablesReportPage })));
-const MrrArrReportPage = React.lazy(() => import('./features/reports/MrrArrReportPage').then(m => ({ default: m.MrrArrReportPage })));
-const RenewalsPipelineReportPage = React.lazy(() => import('./features/reports/RenewalsPipelineReportPage').then(m => ({ default: m.RenewalsPipelineReportPage })));
-const ChurnRetentionReportPage = React.lazy(() => import('./features/reports/ChurnRetentionReportPage').then(m => ({ default: m.ChurnRetentionReportPage })));
-const CollectionsPerformancePage = React.lazy(() => import('./features/reports/CollectionsPerformancePage').then(m => ({ default: m.CollectionsPerformancePage })));
+const RevenueInvoicesTaxReportPage = React.lazy(() => import('./features/reports/RevenueInvoicesTaxReportPage').then(m => ({ default: m.RevenueInvoicesTaxReportPage })));
+const CollectionsAdvancesRefundsReportPage = React.lazy(() => import('./features/reports/CollectionsAdvancesRefundsReportPage').then(m => ({ default: m.CollectionsAdvancesRefundsReportPage })));
+const SubscriptionsRenewalsRetentionReportPage = React.lazy(() => import('./features/reports/SubscriptionsRenewalsRetentionReportPage').then(m => ({ default: m.SubscriptionsRenewalsRetentionReportPage })));
+const TenantGrowthPlanPerformanceReportPage = React.lazy(() => import('./features/reports/TenantGrowthPlanPerformanceReportPage').then(m => ({ default: m.TenantGrowthPlanPerformanceReportPage })));
+const PaymentAccountsTransfersReportPage = React.lazy(() => import('./features/reports/PaymentAccountsTransfersReportPage').then(m => ({ default: m.PaymentAccountsTransfersReportPage })));
 const SettingsCenterPage = React.lazy(() => import('./features/settings/SettingsCenterPage').then(m => ({ default: m.SettingsCenterPage })));
 const PortalUsersPage = React.lazy(() => import('./features/users/PortalUsersPage').then(m => ({ default: m.PortalUsersPage })));
 const InfrastructureCenterPage = React.lazy(() => import('./features/infrastructure/InfrastructureCenterPage').then(m => ({ default: m.InfrastructureCenterPage })));
@@ -116,22 +115,27 @@ const AuthenticatedRoutes: React.FC = () => {
             <Route path="finance/general-ledger" element={<Navigate to="/finance/client-ledgers" replace />} />
             <Route path="finance/trial-balance" element={<Navigate to="/finance/client-ledgers" replace />} />
 
-            {/* Reporting: 7 Active SaaS Reports + Hub */}
-            <Route path="reports" element={<ReportsCenterPage />} />
-            <Route path="reports/detailed-income" element={<DetailedIncomeReportPage />} />
-            <Route path="reports/salon-growth" element={<SalonGrowthReportPage />} />
-            <Route path="reports/receivables-aging" element={<OutstandingReceivablesReportPage />} />
-            <Route path="reports/mrr-arr" element={<MrrArrReportPage />} />
-            <Route path="reports/renewals-forecast" element={<RenewalsPipelineReportPage />} />
-            <Route path="reports/churn-retention" element={<ChurnRetentionReportPage />} />
-            <Route path="reports/collections-performance" element={<CollectionsPerformancePage />} />
+            {/* Reporting: five consolidated SaaS reports + hub */}
+            <Route path="reports" element={<RequirePermission pageKey="REPORTS_CENTER"><ReportsCenterPage /></RequirePermission>} />
+            <Route path="reports/revenue-invoices-tax" element={<RequirePermission pageKey="REPORT_DETAILED_INCOME"><RevenueInvoicesTaxReportPage /></RequirePermission>} />
+            <Route path="reports/collections-advances-refunds" element={<RequirePermission pageKey="REPORT_COLLECTIONS_PERFORMANCE"><CollectionsAdvancesRefundsReportPage /></RequirePermission>} />
+            <Route path="reports/subscriptions-renewals-retention" element={<RequirePermission pageKey="REPORT_MRR_ARR"><SubscriptionsRenewalsRetentionReportPage /></RequirePermission>} />
+            <Route path="reports/tenant-growth-plan-performance" element={<RequirePermission pageKey="REPORT_SALON_GROWTH"><TenantGrowthPlanPerformanceReportPage /></RequirePermission>} />
+            <Route path="reports/payment-accounts-transfers" element={<RequirePermission pageKey="REPORT_COLLECTIONS_PERFORMANCE"><PaymentAccountsTransfersReportPage /></RequirePermission>} />
 
             {/* Archived non-SaaS report routes redirect to Reports Hub */}
-            <Route path="reports/income-expense" element={<Navigate to="/reports" replace />} />
-            <Route path="reports/detailed-expenses" element={<Navigate to="/reports" replace />} />
-            <Route path="reports/profit-loss" element={<Navigate to="/reports" replace />} />
-            <Route path="reports/balance-sheet" element={<Navigate to="/reports" replace />} />
-            <Route path="reports/cash-flow" element={<Navigate to="/reports" replace />} />
+            <Route path="reports/detailed-income" element={<Navigate to="/reports/revenue-invoices-tax" replace />} />
+            <Route path="reports/receivables-aging" element={<Navigate to="/reports/revenue-invoices-tax" replace />} />
+            <Route path="reports/mrr-arr" element={<Navigate to="/reports/subscriptions-renewals-retention" replace />} />
+            <Route path="reports/renewals-forecast" element={<Navigate to="/reports/subscriptions-renewals-retention" replace />} />
+            <Route path="reports/churn-retention" element={<Navigate to="/reports/subscriptions-renewals-retention" replace />} />
+            <Route path="reports/salon-growth" element={<Navigate to="/reports/tenant-growth-plan-performance" replace />} />
+            <Route path="reports/collections-performance" element={<Navigate to="/reports/collections-advances-refunds" replace />} />
+            <Route path="reports/income-expense" element={<Navigate to="/reports/revenue-invoices-tax" replace />} />
+            <Route path="reports/detailed-expenses" element={<Navigate to="/reports/revenue-invoices-tax" replace />} />
+            <Route path="reports/profit-loss" element={<Navigate to="/reports/revenue-invoices-tax" replace />} />
+            <Route path="reports/balance-sheet" element={<Navigate to="/reports/payment-accounts-transfers" replace />} />
+            <Route path="reports/cash-flow" element={<Navigate to="/reports/collections-advances-refunds" replace />} />
 
             {/* Hosting & Domains */}
             <Route path="infrastructure" element={<InfrastructureCenterPage />} />

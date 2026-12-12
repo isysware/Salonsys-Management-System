@@ -73,8 +73,8 @@ export const PLANNED_BACKEND_MODULES: readonly ModuleRegistryDescriptor[] = [
     key: 'reports-analytics',
     basePath: '/api/v1/reports',
     targetStep: 'STEP_5',
-    status: 'DEFERRED',
-    responsibility: '7 active SaaS reports, executive dashboard KPIs & authenticated CSV/XLSX/PDF exports',
+    status: 'IMPLEMENTED',
+    responsibility: '5 canonical SaaS reports, executive KPI aggregates & permission-checked PDF/Excel exports',
   },
   {
     key: 'infrastructure-integration',

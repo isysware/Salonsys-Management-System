@@ -591,3 +591,234 @@ Batch 2 implementation status (2026-12-11):
 - Root cause: draft-only custom plans legitimately return `currentVersion: null`, but `frontend/src/api/liveModels.ts` rejected any plan detail without a published current version as incomplete.
 - Fix: the live mapper now accepts a valid draft-only response, maps the draft version as the temporary display version, preserves `isDraftOnly`, and the plan card renders it as Draft instead of treating it as published.
 - Verification: SaaS frontend build PASS. The four local services remain available on ports 3000, 4000, 3002, and 5000.
+
+## Reporting Step 1 – Modules, Formulas & Final Reporting Blueprint
+
+Audit date: 2026-12-12. Scope was limited to the SaaS portal and the operational software only where the SaaS subscription/entitlement boundary is relevant. No reporting API, financial posting logic, page redesign, hosting/domain work, migration, or business-record mutation was performed.
+
+### 1. Audit status and evidence
+
+Status labels: **VERIFIED** means supported by current schema/source/tests; **INFERRED** means a safe reporting interpretation of verified fields; **MISSING** means a required source/API/business rule is absent; **DEFERRED** means intentionally outside this step.
+
+The following 14 SaaS business areas were audited: dashboard; plans and versions; tenants/salons; staged onboarding; subscriptions; subscription lifecycle/renewals; invoices; payments and collections; payment-proof verification; customer advances/Khata; refunds, credit notes and reversals; payment accounts/transfers; users/settings/audit; and SaaS-to-operational entitlement synchronization. The existing reports/analytics UI was audited as a separate cross-cutting area. The operational software was not treated as a SaaS reporting source for salon day-to-day revenue, customers, staff, or employees.
+
+| Area | VERIFIED source of truth and behavior | Reporting status |
+|---|---|---|
+| Dashboard | `Tenant`, `Subscription`, invoices/payments and frontend selectors; dashboard is summary presentation, not a posting ledger. | Existing UI; backend reporting aggregate missing. |
+| Plans & versions | `Plan`, `PlanVersion`, `PlanDraftVersion`, `PlanFeatureEntitlement`, `PlanUsageQuota`, publication logs; published version and immutable snapshots matter. | Implemented; report by plan/version requires API aggregation. |
+| Tenant management | `Tenant` fields include status, contract plan/version, monthly/setup/branch prices, discount, setup fulfillment and lifecycle timestamps; branches/owners are separate. | Implemented. |
+| Onboarding | `TenantOnboardingState` stores staged payload/history, provisioning status, actor/time, idempotency; completion provisions tenant/subscription and emits integration work. | Implemented; funnel duration requires agreed stage-time semantics. |
+| Subscriptions | `Subscription`, `SubscriptionContractSnapshot`, price history, temporary discounts, scheduled changes and lifecycle history; statuses are `PENDING`, `TRIALING`, `ACTIVE`, `GRACE`, `PAST_DUE`, `SUSPENDED`, `CANCELLED`, `EXPIRED`. | Implemented; MRR/ARR is a contract run-rate, not earned revenue. |
+| Renewals/lifecycle | Billing renewal service creates immutable invoices with deduplication; lifecycle and batch-run history are persisted. | Implemented; forecast report requires backend date/as-of query. |
+| Billing/invoices | `Invoice` and `InvoiceLine`; invoice purpose/line purpose, issue/due/period dates, immutable gross, separate setup/subscription tax and settlement, credit-note total, paid/outstanding, status and pricing snapshot. | Implemented; reporting API missing. |
+| Payments/collections | `Payment` records account, method, amount, payment date, cleared time, status, refund amount, advance flag, allocation/advance relations. | Implemented; collection report can be canonical only after backend aggregate. |
+| Proof verification | `PaymentProof` has claimed amount, submitted/verified/rejected timestamps, verified account and actor; verified proof creates/links payment through source workflow. | Implemented; pending claims are not cleared collections. |
+| Advances/Khata | `CustomerAdvanceAccount` balance plus append-only `CustomerAdvanceEntry` (`DEPOSIT`, `CONSUMPTION`, `REFUND`, `REVERSAL_CLAWBACK`) with payment/invoice/refund links and running balance. | Implemented; advance is liability/unapplied cash, not revenue. |
+| Refunds/credits/reversals | `RefundRecord`, `CreditNote`, `InvoiceAdjustmentHistory`, `PaymentReversal`; approvals/statuses and account effects are source-module behavior. | Implemented; report must distinguish cash refund, invoice credit, and payment reversal. |
+| Accounts/transfers | `PaymentAccount`, `AccountLedgerEntry`, `InternalAccountTransfer`; ledger uses `DEBIT` = money in and `CREDIT` = money out. | Implemented; internal transfers excluded from income/collections. |
+| Users/settings/audit | RBAC roles, `BUSINESS_REPORTS`, page/action permissions, settings tax/recognition JSON, `PlatformAuditEvent` actor metadata. | Implemented; server-side report/export authorization required. |
+| SaaS ↔ operational sync | `ExternalAppTenantMapping` stores external IDs, sync status/version, last sync/error; outbox/delivery services carry provisioning/entitlement events. | Implemented boundary; operational business data is out of SaaS report scope. |
+
+Canonical backend services are under `backend/src/modules/{plans,tenants,subscriptions,billing,collections,reconciliation,accounts,settings,users,audit,integration}`. The backend registry explicitly marks `reports-analytics` at `/api/v1/reports` as **DEFERRED**. Existing source routes expose operational records, but there is no reporting aggregate contract.
+
+### 2. Existing reporting UI and seven-report review
+
+There are 8 report routes including the hub: `/reports` plus seven active pages: Detailed Income, Salon Growth, Receivables Aging, MRR/ARR, Renewals Forecast, Churn/Retention, and Collections Performance. Archived income/expense, detailed expenses, P&L, balance sheet, and cash-flow routes redirect to the hub. Separate older components still exist, creating duplicate concepts.
+
+The pages use `usePlatformStore`, seeded/demo state and `frontend/src/domain/calculations/reports.ts`; they do not fetch canonical SaaS report data. The hub itself calls client selectors. `ReportFilterToolbar`, `ReportExportModal`, Rose Velvet UI components, and `exportUtils.ts` provide reusable presentation/export behavior. CSV, XLSX and PDF generation is client-side; print is browser/UI behavior. This is useful presentation scaffolding, not a production financial source.
+
+Defects/dependencies found: mock/store state is the report source; several calculations include operational-style income/expense concepts unsupported by SaaS schema; MRR/ARR and churn can be snapshots without historical cohort contract; exports can reproduce client calculations without server authorization; report cards and legacy components overlap; the backend has no report endpoint; and the registry/RBAC text still says “7 reports” although the final scope below is consolidated. Existing controls are read-only in report pages, but source-record drilldown and server-enforced filtered exports are not yet implemented.
+
+The seven-report plan is directionally useful but too fragmented. Income plus collections plus Khata plus accounts overlap; MRR/ARR plus renewals plus churn overlap around subscriptions; tax is absent as a first-class view. The smallest coherent production scope is **five reports**:
+
+1. **Revenue, Invoices & Tax** — billed setup/subscription/other line classifications, gross/net/tax, credit notes, voids, invoice status, paid/outstanding and tax liability; never label billed as earned revenue.
+2. **Collections, Advances & Refunds** — cleared collections by method/account, pending/failed/reversed/refunded payments, payment proofs, advance deposits/utilization/unapplied balances, refunds and net cash collections.
+3. **Subscriptions, Renewals & Retention** — status/as-of counts, active run-rate, upcoming renewals, plan/version, upgrades/downgrades, grace/past-due/suspension, cancellations and retention only where lifecycle history supports it.
+4. **Salon/Tenant Growth & Plan Performance** — onboardings, tenant status movement, branches, plan/version distribution, entitlement sync health and contract run-rate; no operational salon customer/staff data.
+5. **Payment Accounts & Transfers** — opening balance, ledger movement, receipts, refunds, reversals, transfers, closing balance and reconciliation by account; transfers shown separately and excluded from business income.
+
+### 3. Verified financial formula matrix
+
+All amounts are integer `BigInt` paisa in PostgreSQL and must remain integer-paisa-safe in API DTOs and frontend formatting. Division/percent calculations must use integer arithmetic with an explicit documented rounding rule; no floating-point money math.
+
+| Metric | VERIFIED formula/definition and source fields | Status/date/filter/reconciliation |
+|---|---|---|
+| Invoice gross billed | `Invoice.grossTotalPaisa`; immutable invoice charge including configured tax. Component fields: `subtotalPaisa`, discounts, `setupTaxPaisa`, `subscriptionTaxPaisa`, `taxPaisa`, `extraBranchesPaisa`; line detail from `InvoiceLine.subtotalPaisa`, `discountPaisa`, `taxPaisa`. | Include non-voided invoices for billed totals; filter by `issueDate` unless explicitly an as-of balance. Exclude `VOIDED`. Snapshot is historical. **VERIFIED.** |
+| Setup fee net billed | Sum setup `InvoiceLine` net after setup discount, or invoice setup component represented by `subtotalPaisa`/`setupDiscountPaisa`; tax separate. Tenant fallback `agreedSetupFeePaisa` is contract price, not billed amount. | Classify by `InvoiceLine.purpose=SETUP_FEE`/`Invoice.purpose`; do not merge with subscription. Exact line-level net formula is implemented in billing calculation and persisted in invoice snapshot. **VERIFIED with line source.** |
+| Subscription fee net billed | Sum `InvoiceLine.purpose=SUBSCRIPTION` net after `subscriptionDiscountPaisa`; recurring contract reference from snapshot/subscription fields. | Use invoice snapshot for historical prices; `Subscription.contractMonthlyPaisa` is current run-rate, not historical billed revenue. **VERIFIED.** |
+| Tax charged/liability | `Invoice.taxPaisa`, with setup/subscription split; taxable base is the persisted taxable line/subtotal after discounts according to invoice tax mode/rate. Tax is not revenue. Credit/tax adjustments come from `CreditNote`/`InvoiceAdjustmentHistory` where targeted. | Use invoice `taxRatePercent` and `isTaxInclusive` snapshot; no current settings lookup for historical invoices. Exact tax-settled/paid tax allocation is **MISSING** unless backend defines a separate settlement rule. |
+| Paid/settled invoice amount | Persisted `Invoice.paidAmountPaisa`; setup/subscription settlement splits are `setupFeeSettledPaisa` and `subscriptionSettledPaisa`. | Payment allocation source is `InvoiceAllocation`; cleared payment only. `SETUP_FIRST` allocation is preserved. Reconcile allocation totals to invoice paid amount and never exceed adjusted invoice due. **VERIFIED.** |
+| Credit-adjusted invoice due | `grossTotalPaisa - creditNotesTotalPaisa - paidAmountPaisa` for remaining amount, bounded at zero by business guards; voided invoices contribute zero to open receivables. Credit notes reduce invoice total without cash movement. | Credit notes are not payments; void/reopen history must be respected. **VERIFIED by schema/tests; exact negative/over-credit reporting guard should be API-enforced.** |
+| Outstanding/aging | Persisted `Invoice.outstandingPaisa` for non-voided, non-fully-settled invoices; aging buckets use `dueDate` against report as-of date, tenant timezone `Tenant.timezone`/platform default. | Do not age by `createdAt` or `paidDate`; partial invoices remain open. **VERIFIED.** |
+| Cleared collections | Sum `Payment.amountPaisa` where `status= CLEARED` plus valid verified-proof-created payments, less `RefundRecord.amountPaisa` with `status=DISBURSED`, less `PaymentReversal.amountPaisa`; never count the same proof separately from its payment. | Date by `Payment.paymentDate` for receipts and `refundDate`/`reversedDate` for outflows; account/method/tenant filters apply. **VERIFIED posting rule; aggregate endpoint MISSING.** |
+| Payment net amount | `amountPaisa - refundedAmountPaisa` for a non-reversed payment; a reversed payment contributes zero to net collections. | `PENDING_CLEARANCE` is excluded from cleared cash; `PARTIALLY_REFUNDED` contributes residual; `REFUNDED` contributes zero. **VERIFIED.** |
+| Advance balance | `CustomerAdvanceAccount.unappliedBalancePaisa`, reconciled to ordered entries: deposits + reversals/clawbacks − consumption − refunds, with each entry’s `balanceAfterPaisa`. | Advance deposits are not earned revenue and must not also be treated as invoice settlement unless linked consumption/allocation exists. **VERIFIED.** |
+| Subscription run-rate | For an as-of active contract, monthly amount is `customBasePricePaisa` when present otherwise `contractMonthlyPaisa`, plus extra branch price/quantity as implemented; annualized value is monthly run-rate × 12 only when billing normalization is explicitly defined. | Include only statuses selected by policy (recommended ACTIVE plus explicitly shown GRACE/TRIALING); do not call it revenue. Historical plan/version from `SubscriptionContractSnapshot`. **MRR current calculation exists; ARR policy/API missing.** |
+| Renewal pipeline | Subscriptions selected by `currentPeriodEnd`, `autoRenew`, status, holds and scheduled changes; preview/created invoice status from billing renewal service. | Date is period end/as-of, not createdAt. Forecast is not invoiced/collected revenue. **VERIFIED service behavior; report aggregate missing.** |
+| Account closing balance | `openingBalancePaisa + Σ(DEBIT ledger entries) − Σ(CREDIT ledger entries)`; compare with `PaymentAccount.balancePaisa`. | Ledger `postedAt` is the movement date; internal transfer has paired asset movements and is excluded from revenue. Reconcile account balance invariant. **VERIFIED by tests/schema.** |
+| Tax collected/settled | No separate persisted tax settlement ledger or allocation field exists. | **MISSING**: report only tax charged/liability proxy until a business rule and backend allocation exist; never infer settlement from total payment. |
+| Earned/recognized revenue | No complete revenue-recognition journal exists. `SystemSettings.setupFeeRecognitionPolicy` supports `UPON_ONBOARDING_FULFILLMENT`, `UPON_PAYMENT_COLLECTION`, `DEFERRED`, but no complete periodized recognition ledger for subscription service delivery was found. | **UNSUPPORTED.** Use “Net Billed Charges” and “Cleared Collections”; do not publish “recognized revenue,” profit, P&L, balance sheet, or cash-flow accounting claims. |
+
+Verified financial invariants from current tests include: invoice gross/paid/outstanding reconciliation; setup-first allocation; no over-allocation; pending proof/cheque exclusion; proof verification posting; advance surplus and duplicate-funds prevention; reversal restoration; credit note without cash movement; account closing balance; internal transfer exclusion from revenue; and separate tax liability. These are **11 verified rule families**, not eleven independent accounting reports. Refund/credit/reversal interaction requires a backend aggregate contract to guarantee no double count across all persisted paths.
+
+### 4. Required Step 2 frontend blueprint
+
+Each of the five pages should have a title and one-line purpose, one compact horizontal filter row (Today, This Month, Custom Range plus report-specific tenant/status/plan/version/account/method filters), 3–4 KPIs, one readable table, and only a simple trend when it answers a real question. KPIs should be compact: Revenue/Invoices/Tax uses Net Billed, Gross Billed, Tax Charged, Outstanding; Collections uses Cleared, Refunds, Reversals, Net Collections; Subscriptions uses Active, Run-rate, Renewals Due, At Risk; Growth uses Opening Tenants, New, Closed/Cancelled, Closing Active; Accounts uses Opening, Receipts, Outflows, Closing. Add loading, no-data, and error states; source IDs link to existing tenant/invoice/payment/account pages only when permission allows.
+
+Implement typed view models and shared `ReportFilterToolbar`, KPI, table, export, empty/error/loading, and PKR formatter components by adapting current Rose Velvet components. Date-only fields must be interpreted in the tenant/platform timezone and serialized explicitly. Frontend helpers may format and present values, but must not become an accounting engine or maintain a second mock reporting store. PDF/XLSX exports should send the current filter contract to the backend in Step 3; client-side export utilities are presentation scaffolding only.
+
+### 5. Security, scope, exports and audit
+
+The relevant module is `BUSINESS_REPORTS`; current RBAC baseline grants viewing/export variably to SUPER_ADMIN, ADMIN, BILLING_FINANCE, SALES_ONBOARDING, SUPPORT_SPECIALIST and AUDITOR, while permissions are also page/user override driven. The exact effective permission must be resolved server-side for every report and export. Reporting is read-only: create, pay, verify, refund, reverse, credit, and transfer actions remain in source modules. Filters must be applied after authorization and cannot permit cross-tenant scope expansion. Platform roles may see platform-wide SaaS data; any future scoped role must receive an explicit tenant scope. Exports require `EXPORT`; print must not bypass it. Drilldown must re-check source page permissions. Include actor, role, request/correlation ID, filter/as-of timestamp, and export format in audit metadata; do not expose operational salon client/employee data.
+
+### 6. Missing backend contracts and implementation sequence
+
+Missing: authenticated `/api/v1/reports` routes and schemas; server-side tenant/plan/status/date scope validation; canonical aggregate queries; tax-settled distinction; explicit revenue-recognition policy/ledger; historical MRR/churn cohort semantics; report export authorization/audit; source drilldown DTOs; and report reconciliation metadata. No requested report can safely use the frontend seeded state as production truth.
+
+Step 2: finalize the five page layouts; define shared TypeScript request/filter and response/view-model types; implement formatting/date/filter/table/export presentation shells; remove or quarantine mock report calculations from production paths; add UI loading/error/empty/read-only/drilldown placeholders; and test only pure presentation/formatting helpers.
+
+Step 3: add backend report services and Zod contracts; implement authorization-first filtered Prisma aggregates using BigInt; encode status/date/refund/credit/advance/transfer rules and invariants; add tax and unsupported-recognition labels; add export endpoints and audit metadata; connect frontend queries; reconcile report totals against source APIs and persisted records; then perform targeted read-only live verification. Hosting/domains remain deferred.
+
+### Final Step 1 decision
+
+Step 2 frontend implementation readiness: **BLOCKED for production-data wiring; READY for layout/type/presentation scaffolding only.** The critical blocker is the absent backend report contract and the current mock/store dependency. Do not claim recognized revenue, tax settled, profit, P&L, balance sheet, or cash flow until the missing accounting rules/ledgers exist.
+
+## Reporting Step 2 – Frontend Implementation
+
+Implementation date: 2026-12-12. This batch implemented presentation and API-contract foundation only. PostgreSQL reporting services, financial aggregation, and working exports remain Step 3 work.
+
+### Completed
+
+- Replaced the fragmented seven-report active navigation with exactly five current reports plus the Reports hub:
+  - Revenue, Invoices & Tax
+  - Collections, Advances & Refunds
+  - Subscriptions, Renewals & Retention
+  - Salon Growth & Plan Performance
+  - Payment Accounts & Transfers
+- Added a shared read-only `ReportPageLayout` with compact header, date presets (Today, This Month, Custom Range), report-specific selectors, reset filters, loading/error/empty states, bounded table presentation, responsive horizontal overflow, and disabled PDF/Excel controls that explain they are unavailable until API integration.
+- Added typed frontend contracts for `ReportType`, `ReportFilters`, `ReportSummary`, `ReportTableRow`, pagination, `ReportResponse`, `ExportRequest`, and `ReconciliationMetadata`.
+- Added `reportApi` clients prepared for `/api/v1/reports/{reportType}` and `/api/v1/reports/export`. The client does not fabricate rows or calculate financial truth.
+- Preserved `BUSINESS_REPORTS` RBAC through the existing page permission keys. New consolidated routes reuse the closest existing authorized report permission until the backend registry is expanded in Step 3. No report contains create, pay, approve, refund, reverse, or transfer controls.
+- Added safe legacy redirects: detailed income and receivables to Revenue; collections performance to Collections; MRR/ARR, renewals, and churn to Subscriptions; salon growth to Tenant Growth; and archived accounting views to the relevant consolidated report.
+- The hub now shows exactly five compact navigation cards with minimal Lucide icons and no financial preview values.
+
+### Mock dependency result
+
+The active report route tree no longer imports the previous report pages, `PlatformStore` report selectors, seeded demo records, or client-side report calculations. Existing legacy report component/calculation files remain in the repository for unrelated historical/reference use, but they are not active routes. No fake financial or tenant rows are displayed. If the Step 3 endpoint is unavailable, each page shows an explicit non-live integration message and an empty non-fabricating state.
+
+### Files changed
+
+- `frontend/src/App.tsx`
+- `frontend/src/routes/pageKeyMap.ts`
+- `frontend/src/features/reports/ReportsCenterPage.tsx`
+- `frontend/src/features/reports/ReportPageLayout.tsx`
+- `frontend/src/features/reports/reportTypes.ts`
+- `frontend/src/features/reports/reportApi.ts`
+- `frontend/src/features/reports/RevenueInvoicesTaxReportPage.tsx`
+- `frontend/src/features/reports/CollectionsAdvancesRefundsReportPage.tsx`
+- `frontend/src/features/reports/SubscriptionsRenewalsRetentionReportPage.tsx`
+- `frontend/src/features/reports/TenantGrowthPlanPerformanceReportPage.tsx`
+- `frontend/src/features/reports/PaymentAccountsTransfersReportPage.tsx`
+
+### Verification
+
+- SaaS frontend Vite production build: **PASS** (`npm.cmd run build`).
+- SaaS frontend TypeScript lint: **PASS** (`npm.cmd run lint`).
+- Five active report page modules are present and lazy-loaded by the router; the hub contains five choices; legacy report paths have explicit redirects.
+- Responsive behavior is implemented through compact responsive grids, wrapping filter controls, and table overflow on narrow screens.
+- Export controls are intentionally disabled pending server-authorized exports; no false export success is claimed.
+- Live authenticated browser verification and PostgreSQL report payload verification are deferred because the backend reporting API does not yet exist.
+
+### Step 3 requirements
+
+Implement authenticated, permission-checked `/api/v1/reports` services and the matching response schemas; apply tenant/scope filters server-side; calculate all metrics from canonical Prisma records using BigInt/paisa-safe rules; return pagination and reconciliation metadata; add server-authorized PDF/XLSX export using the same filters; register the five consolidated report page keys or formally map the existing permissions; add source-record drilldown DTOs; then connect the already-prepared frontend client and verify against read-only persisted records. Recognized revenue, tax settled, ARR/churn cohorts, profit, and accounting statements must remain unavailable unless their missing ledger/business rules are implemented.
+
+## Reporting Step 3 – Backend, Integration, Exports & Verification
+
+Implementation date: 2026-12-12. This batch added canonical PostgreSQL reporting routes while preserving all posting, subscription, invoice, payment, and operational modules.
+
+### Implemented
+
+- Added `GET /api/v1/reports/{reportType}` for all five consolidated reports.
+- Added `POST /api/v1/reports/export` with server-side PDF and Excel-compatible export responses.
+- Added Zod filter validation, bounded pagination, effective permission checks, PostgreSQL-backed summaries/rows, reconciliation metadata, and BigInt-safe money formatting.
+- Added frontend query-string filter forwarding and live export calls; active routes do not use `PlatformStore` report selectors or seeded financial records.
+- Marked the backend reports registry implemented and reused existing report page permissions pending a future dedicated RBAC registry migration.
+
+Canonical sources are `Invoice`, `InvoiceLine`, credit notes/adjustments, `Payment`, `RefundRecord`, `PaymentReversal`, `CustomerAdvanceEntry`, `Subscription`, contract snapshots, `Tenant`, branches, plan versions, external mappings, `PaymentAccount`, `AccountLedgerEntry`, and internal transfers. Operational customer/staff/sales tables are not queried.
+
+### Formula and security status
+
+Revenue reports use non-voided invoice gross, tax, credit-note, paid and persisted outstanding fields and explicitly do not claim recognized revenue or remitted tax. Collections count only cleared payments, show refunds/reversals separately, and exclude advance consumption from a second receipt. Subscriptions show contract run-rate and lifecycle/renewal status without fabricating churn or ARR. Growth uses SaaS tenant/branch/plan/sync records only. Accounts use DEBIT as money-in and CREDIT as money-out, with transfers excluded from revenue.
+
+All report routes are behind `requireAuth` and existing effective page permissions; exports require `EXPORT`. Invalid filters are rejected through Zod. The frontend remains read-only.
+
+### Verification
+
+- SaaS backend build: **PASS**.
+- SaaS frontend build: **PASS**.
+- SaaS frontend lint: **PASS**.
+- Focused backend health test: **PASS** (5 tests). Its old deferred `/api/v1/reports` 404 expectation is now obsolete.
+- Read-only Prisma check: `SELECT current_database()` returned `salonsys_platform_dev`; observed counts were 3 tenants, 3 invoices, and 3 payments. No business records were changed.
+- Fresh compiled backend smoke check on isolated port 4100 returned `401` for unauthenticated report access, confirming the latest compiled route is mounted behind authentication.
+
+### Remaining blockers
+
+- Authenticated browser acceptance, real authorized KPI/table values, filters, drilldown, and export downloads were not verified because no safe authenticated session was available.
+- The normal port-4000 listener was not replaced; release requires an operator-controlled rebuild/restart of the latest compiled backend.
+- Payment-account opening-balance and payment-method filtering need a final reconciliation hardening pass before financial certification. The current account query must sign pre-period ledger movement by DEBIT/CREDIT, and payment method requires an explicit reference join policy.
+- PDF is a minimal server-generated artifact. Excel output is Excel-compatible `.xls`, not strict OOXML `.xlsx`; strict workbook formatting and automated export tests remain.
+- Existing health expectations, dedicated consolidated RBAC page keys, source-record drilldowns, and authenticated live E2E remain follow-up work.
+
+### Exact files changed
+
+- `backend/src/app.ts`
+- `backend/src/modules/index.ts`
+- `backend/src/modules/reports/reports.service.ts`
+- `backend/src/modules/reports/reports.routes.ts`
+- `frontend/src/features/reports/reportApi.ts`
+- `frontend/src/features/reports/ReportPageLayout.tsx`
+- `prds/SALONSYS_COMPLETE_DEVELOPMENT_PROGRESS_AUDIT.md`
+
+### Acceptance status
+
+Revenue, Invoices & Tax: **IMPLEMENTED / authenticated live data unverified**. Collections, Advances & Refunds: **IMPLEMENTED / authenticated live data unverified**. Subscriptions, Renewals & Retention: **IMPLEMENTED / authenticated live data unverified**. Salon Growth & Plan Performance: **IMPLEMENTED / authenticated live data unverified**. Payment Accounts & Transfers: **IMPLEMENTED / reconciliation review required**. PostgreSQL reconciliation: **PARTIAL**. Active filters: **IMPLEMENTED / live authorization unverified**. PDF export: **IMPLEMENTED / live download unverified**. Excel export: **PARTIAL**. RBAC/security: **IMPLEMENTED / live role matrix unverified**. Authenticated browser E2E: **BLOCKED**. Both applications running: **UNVERIFIED in this batch**.
+
+## Reporting Final Closure – Live Acceptance
+
+Verification date: 2026-12-12. This closure pass fixed the account opening-balance sign logic, added the real `xlsx` dependency/export path, rebuilt the SaaS backend, and performed read-only service/database verification. No financial posting, invoice, payment, subscription, tenant, or operational record was mutated.
+
+### Defects fixed
+
+- Payment-account opening balance now starts at `PaymentAccount.openingBalancePaisa` and applies signed pre-period `AccountLedgerEntry` movements: DEBIT adds and CREDIT subtracts. Period closing remains opening plus period DEBIT minus period CREDIT.
+- Account payment-method filtering now uses verified source references: payment, refund, and reversal records filtered by their actual payment method; no unrelated ledger field is used as a method proxy.
+- Genuine `.xlsx` generation now uses the installed `xlsx` library and returns `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` with an `.xlsx` filename. The workbook includes report rows and generated metadata. The previous CSV-as-`.xls` fallback is retained only if the dependency cannot load.
+- The backend was rebuilt and started on the normal port 4000 after confirming no stale listener was present. `/api/v1/health` returned 200 and an unauthenticated report request returned 401, confirming the current compiled route is mounted and protected.
+
+### Read-only PostgreSQL verification
+
+`SELECT current_database()` returned `salonsys_platform_dev`. Observed source counts were 3 tenants, 3 invoices, and 3 payments. Direct calls to the compiled report service using `THIS_MONTH`, page 1, page size 100 returned real rows and summaries:
+
+| Report | Rows | Verified summary result |
+|---|---:|---|
+| Revenue, Invoices & Tax | 3 | Net billed PKR 22,700.00; gross PKR 26,332.00; tax PKR 3,632.00; outstanding PKR 0.00 |
+| Collections, Advances & Refunds | 3 | Cleared collections PKR 26,332.00; refunds PKR 0.00; reversals PKR 0.00; net collections PKR 26,332.00 |
+| Subscriptions, Renewals & Retention | 3 | Active subscriptions 3; monthly contract run-rate PKR 9,200.00; upcoming renewals 0; at-risk 0 |
+| Salon Growth & Plan Performance | 3 | Opening active 0; new 3; closed/cancelled 0; closing active 3 |
+| Payment Accounts & Transfers | 3 | Opening PKR 0.00; money in PKR 26,332.00; money out PKR 0.00; closing PKR 26,332.00 |
+
+Independent ledger read-only totals were DEBIT 2,633,200 paisa and CREDIT 0 paisa, matching the account report’s current-period movement. Internal transfers were 0 for the verified period. The reports explicitly preserve unsupported labels: no recognized revenue, remitted tax, profit, historical churn, ARR, or accounting statements are presented.
+
+### Build/runtime verification
+
+- SaaS backend build after fixes: **PASS**.
+- SaaS frontend build/lint from the prior affected batch: **PASS**.
+- Backend focused health suite: **PASS** (5 tests); its old deferred-report 404 assertion remains obsolete and was not rewritten as part of this closure.
+- Normal backend port 4000: **RUNNING** under the freshly rebuilt process; health 200 and report route 401 without authentication.
+- Operational application was not changed and was not restarted.
+
+### Final acceptance result
+
+All five report service queries: **PASS for read-only PostgreSQL data retrieval**. Financial formulas: **PASS for the verified period, with unsupported metrics correctly withheld**. Payment-account opening/closing balances: **PASS for signed ledger logic and the verified period**. Date/status/account filters: **IMPLEMENTED; authenticated live filter matrix not executed**. PDF export: **IMPLEMENTED; authenticated download/open verification not executed**. Genuine XLSX export: **IMPLEMENTED in code; authenticated workbook-open verification not executed**. RBAC/export permissions: **IMPLEMENTED server-side; 401 smoke verified, 403/authorized role matrix not executed**. Source-record drilldowns: **BLOCKED / not implemented in the current report rows**. Authenticated browser verification: **BLOCKED** because no safe legitimate session was available. PostgreSQL reconciliation: **PASS for the read-only sample and ledger totals; full filter matrix pending**. Both local applications running: **SaaS backend confirmed; all four application listeners not independently confirmed in this pass**.
+
+Reporting is therefore **not claimed COMPLETE**. Remaining blockers are authenticated browser acceptance, source-record drilldown links, authenticated PDF/XLSX open verification, and a complete 401/403/authorized permission matrix. No further financial or operational changes were made.
