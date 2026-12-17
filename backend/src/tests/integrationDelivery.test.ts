@@ -16,6 +16,7 @@ function prismaMock() {
     tenantOnboardingState: { updateMany: vi.fn() },
   };
   return {
+    $queryRaw: vi.fn(async () => [{ database_name: 'salonsys_platform_qa_batch2_20261214' }]),
     $transaction: vi.fn(async (callback: (tx: typeof tx) => unknown) => callback(tx)),
     transactionalOutboxEvent: {
       findUnique: vi.fn(async () => event),
@@ -31,8 +32,12 @@ function prismaMock() {
 
 beforeEach(() => {
   process.env.OPERATIONAL_INTEGRATION_ENABLED = 'true';
-  process.env.OPERATIONAL_INTEGRATION_URL = 'http://receiver.test';
+  process.env.OPERATIONAL_INTEGRATION_URL = 'http://127.0.0.1:5001';
   process.env.OPERATIONAL_INTEGRATION_TOKEN = '0123456789012345';
+  process.env.INTEGRATION_ENVIRONMENT = 'QA';
+  process.env.INTEGRATION_EXPECTED_DATABASE = 'salonsys_platform_qa_batch2_20261214';
+  process.env.INTEGRATION_ALLOWED_DESTINATION_URL = 'http://127.0.0.1:5001';
+  process.env.DATABASE_URL = 'postgresql://user:password@127.0.0.1:5432/salonsys_platform_qa_batch2_20261214';
   resetEnvCache();
 });
 

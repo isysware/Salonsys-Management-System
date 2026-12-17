@@ -1838,3 +1838,243 @@ The seven listed bugs are therefore not reopened by current contradictory source
 ### Evidence and Change-Control Note
 
 The current platform git worktree is already dirty with application, schema, migration, test and audit changes, including the two public-ID migration directories and focused report tests. Those changes were preserved and were not reset or rewritten. The report above treats the current files as the source of truth and the prior audit as historical evidence; where they conflict, current executable tests, current wiring, and current `migrate status` take precedence.
+
+## FINAL COMPLETION EXECUTION — LOCAL DEVELOPMENT AND QA SIGN-OFF
+
+Date: 2026-12-17
+
+Scope: safe implementation, source reconciliation and non-destructive verification after the preceding audit. No development/production migration, backfill, billing, financial posting, credential reset, fixture cleanup, hosting, DNS or production action was performed.
+
+### Phase outcomes
+
+| Phase | Result | Evidence / limitation |
+|---|---|---|
+| QA-LIVE-001 environment safety | **PASS for source guard; live QA not run** | Added fail-closed environment, expected-database and exact-destination validation to SaaS delivery and Operational startup. Boundary tests pass. Running QA acceptance awaits secure QA configuration and isolated listeners. |
+| Schema and six-digit IDs | **PARTIAL / BLOCKED** | Prisma validation passes. Development is `salonsys_platform_dev`; both public-ID migrations are unapplied and no development public-ID columns were found. No backup, clone or migration was performed. |
+| Frontend/backend integration | **PARTIAL** | Dashboard refresh now calls the backend; credit-note/refund success requires backend references; invitation/onboarding/audit UI no longer presents fake dispatch or fabricated references. Full authenticated route acceptance remains open. |
+| SaaS-to-Operational lifecycle | **BLOCKED** | Existing corrected isolated-QA evidence remains valid, but no new write-based lifecycle was run because QA services/configuration were unavailable and development writes are prohibited. |
+| Owner/authentication acceptance | **BLOCKED / NOT TESTED** | Targeted source tests remain available; fresh owner first-login and authenticated browser acceptance require isolated QA credentials/services. |
+| Financial QA | **BLOCKED / NOT TESTED** | No new financial records were created. Historical isolated-QA reconciliation remains zero paisa difference. |
+| Reports/exports | **PASS targeted; browser blocked** | Collection and PDF/XLSX regression tests pass; browser filters, downloads and drilldowns were not re-executed. |
+| Chrome browser E2E | **BLOCKED** | Required QA SaaS API, Operational API and QA frontend listeners were not available. No browser PASS is claimed. |
+| Frontend test failures | **PASS** | Current five-report and archived-route contracts now pass: 561/561. |
+| Final release gate | **NOT READY** | Development schema mismatch, live QA gate and incomplete browser acceptance remain blockers. |
+
+### Actual source changes
+
+- Added `backend/src/modules/integration/integrationSafety.ts` with fail-closed environment, database identity and destination validation.
+- Updated integration environment configuration, delivery service and delivery tests; added six boundary/idempotency safety tests.
+- Updated platform and Operational `.env.example` contracts. Local development bindings were made explicit; QA secrets were not printed or changed.
+- Changed the dashboard refresh action to use `refreshFromBackend()` instead of local lifecycle mutation.
+- Removed fabricated credit-note/refund references and fabricated finance-directory identifiers when the backend does not return a reference.
+- Reworded onboarding, invitation and audit UI to identify backend persistence and deferred email/SMS delivery honestly.
+- Updated the four stale frontend assertions to the approved five-report and current archived-route contracts.
+
+Existing user changes, migration directories and report tests were preserved. No accidental development Operational fixture was deleted, modified or reconciled.
+
+### Completion dashboard
+
+The same weighted active-module denominator documented in the preceding audit is used. Implementation credit requires source plus route/service wiring; verification credit requires targeted tests or direct safe runtime evidence. A build is not acceptance.
+
+| Area | Implemented % | Verified % | Status |
+|---|---:|---:|---|
+| Frontend implementation and active route wiring | 82% | 61% | Substantial; live mutation/browser coverage incomplete |
+| Backend implementation and API modules | 91% | 82% | Builds and non-live suite pass; live write matrix incomplete |
+| Database/schema and migrations | 84% | 63% | Source/QA implementation exists; development migrations unapplied |
+| SaaS-to-Operational integration | 78% | 60% | Fail-closed guard implemented/tested; live lifecycle not rerun |
+| Reporting | 92% | 84% | Five reports and targeted exports pass; browser acceptance blocked |
+| Authentication/security/RBAC | 89% | 74% | Strong source/targeted evidence; full browser matrix incomplete |
+| Functional QA verification coverage | 70% | 70% | Frontend/non-live suites green; live QA/browser gates blocked |
+| **Overall SaaS implementation** | **84%** | **66%** | **NOT local-release ready** |
+
+The increase is limited to implemented safety/UI/test changes and is not an end-to-end acceptance claim. Verified completion remains lower because no new isolated-QA writes or Chrome acceptance were safely available.
+
+### Test evidence
+
+| Check | Result |
+|---|---|
+| Frontend Vitest | **PASS — 561/561** |
+| Platform backend build | **PASS** |
+| Platform backend non-live Vitest | **PASS — 11 files, 40 tests** |
+| Integration safety tests | **PASS — 6 tests** |
+| Operational backend build | **PASS — 144 ESM files** |
+| Operational default test timeout | **FAIL/FLAKY — one CORS test exceeded 5 seconds** |
+| Operational test suite with 15-second timeout | **PASS — 14 passed, 23 skipped** |
+| Prisma validate | **PASS** |
+| Prisma migrate status | **BLOCKED — two development migrations unapplied** |
+| New live QA/API/Chrome workflow | **NOT TESTED — QA services/configuration unavailable** |
+
+The seven historical fixes QA1-001 and QA3-001 through QA3-006 remain PASS on existing targeted evidence; no current contradictory source or regression result reopened them.
+
+### Remaining work and critical blockers
+
+1. **P0 — Secure QA runtime:** inject explicit QA environment, exact QA database identity and exact QA destination into ignored QA service files; prove development and production destinations are rejected before writes.
+2. **P0 — Development public-ID gate:** obtain approval, create a verified restorable backup and isolated clone dry run, reconcile conflicts/counts/sequences/UUID relationships/financial totals, then decide on development migration. Production remains out of scope.
+3. **P0/P1 — Full isolated integration:** rerun provisioning, mapping, outbox delivery, replay, retry/dead-letter, owner activation, plan change, suspension/reactivation, entitlement and quota checks.
+4. **P1 — Authenticated browser matrix:** admin/restricted login, logout, refresh/reuse/expiry, route/API denial, active CRUD/actions, refresh persistence, five report filters/exports/drilldowns and responsive states.
+5. **P1 — Financial acceptance:** use disposable QA-only records for invoice, settlement, proofs, advances, refunds, reversals and transfers; reconcile canonical ledger/report/export totals independently to zero unexplained difference.
+6. **P1 — Test harness:** either increase the default Operational test timeout for the known import/CORS test or document the supported 15-second command in CI; no CORS application defect was found.
+7. **P2 — Invitation delivery:** configure a provider sandbox or keep activation explicitly local-only; production onboarding cannot rely on undelivered invitations.
+
+### Final roadmap
+
+**Batch 1 — QA safety and schema decision:** secure isolated QA, run negative destination/database checks, complete migration backup/clone dry run and obtain approval. Acceptance: QA cannot reach development/production and the migration plan is restorable/reconciled.
+
+**Batch 2 — Corrected cross-system lifecycle:** run replay/retry/dead-letter, provisioning, owner activation/login, plan changes, suspension/reactivation and entitlement/quota checks. Acceptance: exact state transitions, one idempotent tenant and no duplicates.
+
+**Batch 3 — Authenticated portal E2E:** exercise active pages with admin/restricted users, loading/error/empty/refresh/navigation and action-level permission checks. Acceptance: every active action is backend-backed or clearly disabled/deferred.
+
+**Batch 4 — Financial/reporting acceptance:** execute disposable QA workflows and reconcile API, PostgreSQL, PDF, XLSX and browser values. Acceptance: zero unexplained paisa difference, correct drilldowns and VIEW/EXPORT RBAC.
+
+**Batch 5 — Final local gate:** run builds, Prisma validation, all tests with the supported timeout, full browser E2E and regression review. Acceptance: no unresolved P0/P1 and no remaining schema mismatch in the approved local target.
+
+Hosting, domains, Namecheap VPS, DNS, HTTPS, production databases and deployment remain a separate next stage and were not started.
+
+### Final assessment
+
+1. Approximately **84% implemented** by weighted code/module scope.
+2. Approximately **66% verified**; targeted tests are stronger than live cross-system/browser evidence.
+3. **Not ready for unrestricted daily local use** as a complete full-stack release because development is behind source migrations and required QA services are unavailable.
+4. **Not ready for real salon onboarding** until the fail-closed guard is exercised in running QA and the full lifecycle is accepted.
+5. **Not production-ready.**
+6. Top five tasks: secure QA runtime gate; approved development migration dry run/decision; full integration lifecycle; authenticated browser/RBAC matrix; financial/report/export reconciliation.
+7. Next: **Batch 1, then Batch 2**. Do not create new business data or migrate development/production before those safety gates pass.
+
+**FINAL LOCAL RELEASE VERDICT: NOT READY.**
+
+## FINAL CLOSURE BATCH 1 — QA SAFETY AND SCHEMA DRY RUN
+
+Date: 2026-12-17
+
+This targeted execution recovered isolated QA, verified the QA-LIVE-001 boundary, completed a development backup and isolated migration dry run, and ran the requested regression/smoke checks. No development or production records, migrations, credentials, financial postings or accidental development fixture were changed.
+
+### 1. QA runtime configuration and identities
+
+The existing ignored SaaS QA fragment contained disposable QA usernames/passwords and the QA integration secret, but did not contain complete QA URLs, ports or the new boundary keys. QA process-only overrides were therefore used; no secret values were written to source files or logs.
+
+| Service | Endpoint | Database identity | Result |
+|---|---|---|---|
+| SaaS QA backend | `127.0.0.1:4001` | `salonsys_platform_qa_batch2_20261214` | **PASS** |
+| Operational QA backend | `127.0.0.1:5001` | `salon_saas_qa_batch2_20261214` | **PASS** |
+| QA frontend | `127.0.0.1:3101` | API base `127.0.0.1:4001` | **PASS** |
+
+Both database identities were checked read-only before the QA onboarding write and again after it. The Operational startup guard initially exposed and prevented a real defect: the startup check used the scoped tenant Prisma client before a tenant context existed, and its QA database constant was wrong. It was corrected to use `basePrisma` for startup identity verification and to require `salon_saas_qa_batch2_20261214`.
+
+### 2. QA-LIVE-001 fail-closed verification
+
+The current `integrationSafety` guard executes before loading/delivering an outbound event and checks explicit environment, expected database, configured database URL, exact allowed destination and QA loopback port. Live preflight results:
+
+| Configuration | Result |
+|---|---|
+| QA + exact QA database + `127.0.0.1:5001` | **ALLOWED** |
+| QA + development destination `:5000` | **BLOCKED** |
+| QA + production destination | **BLOCKED** |
+| Missing environment | **BLOCKED** |
+| Database identity mismatch | **BLOCKED** |
+| Invalid bearer token at receiver | **401** |
+| Invalid HMAC signature at receiver | **401** |
+| Contract version/authenticated positive delivery | **PASS** |
+
+A disposable QA salon was onboarded through the real SaaS API with CSRF and idempotency protection. The isolated lifecycle produced: tenant public ID `100038`, one branch, onboarding `PROVISIONED` with `provisionedAt`, external mapping `SYNCED`, outbox `DELIVERED` in one attempt, and the Operational QA tenant with one branch, one owner/admin user, BASIC entitlement and one integration receipt. No development or production destination was contacted.
+
+### 3. QA authenticated smoke
+
+| Check | Result |
+|---|---|
+| QA admin API login | **HTTP 200** |
+| QA restricted API login | **HTTP 200** |
+| Invalid credentials | **HTTP 401** |
+| Restricted onboarding action | **HTTP 403** |
+| Browser admin login through QA frontend | **PASS** |
+| Authenticated dashboard | **PASS** |
+| Browser refresh/session persistence | **PASS** |
+| Five report routes | **PASS** — all rendered non-blank |
+| Authenticated tenant API public IDs | **PASS** — six-digit `publicId` present |
+
+The login page had a genuine UI/API contract issue: the backend accepts email or username, while the input was HTML `type=email`. It now accepts and labels “Portal Email or Username.” The CUA browser host was unavailable, so the smoke used installed system Chrome through Playwright headless mode; this is browser automation evidence, not a claim that the unavailable CUA host was used.
+
+### 4. Development backup and isolated migration dry run
+
+Development was confirmed as `salonsys_platform_dev`. `prisma migrate status` still reports both pending migrations:
+
+- `20261214180000_six_digit_business_ids`
+- `20261214181000_account_ledger_business_ids`
+
+The migration SQL contains sequence creation, additive `publicId` columns, deterministic `createdAt ASC, id ASC` backfill, defaults, uniqueness and range checks. No `DROP`, `TRUNCATE` or destructive delete statement was found.
+
+Backup and clone procedure:
+
+1. Created a consistent custom-format PostgreSQL dump outside both Git repositories at `.local-db-backups/salonsys_platform_dev_20261217.dump` (243,916 bytes).
+2. Verified the dump is readable with `pg_restore --list`.
+3. Restored it into the newly created isolated database `salonsys_platform_dev_migration_dryrun_20261217`.
+4. Applied both pending migrations only to that clone with `prisma migrate deploy`.
+5. Confirmed the clone reports “Database schema is up to date.”
+6. Started the platform API against the clone on temporary port `4011`; database health returned healthy and unauthenticated tenant access correctly returned 401.
+
+The backup is outside the SaaS repository and was not included in Git. The clone is not the development database. Recovery is: retain the verified dump, restore it to a separately approved target, validate migration history and reconciliation, and promote only after explicit approval. No source database rollback was needed because it was never modified.
+
+### 5. Clone integrity and reconciliation
+
+Source and clone row counts matched for all inspected entities: portal users 1, plans 4, plan versions 4, tenants 3, onboarding states 3, subscriptions 3, invoices 3, payments 3, customer advance accounts 3 and account ledger entries 3. External mapping counts matched at 3.
+
+All 17 public-ID entities passed on the clone:
+
+- assigned count equals row count;
+- unique count equals row count;
+- IDs are within 100001–999999;
+- historical assignment is deterministic in `createdAt ASC, id ASC` order;
+- empty entities remain valid with no assigned IDs;
+- source and clone foreign-key constraint counts both equal 107;
+- UUID primary/foreign-key structure and external mappings were preserved.
+
+Pre/post migration financial aggregates matched exactly:
+
+| Aggregate | Development source | Migrated clone | Difference |
+|---|---:|---:|---:|
+| Cleared payments | 2,633,200 paisa | 2,633,200 paisa | 0 |
+| Refunds | 0 paisa | 0 paisa | 0 |
+| Reversals | 0 paisa | 0 paisa | 0 |
+| Advance entries | 0 paisa | 0 paisa | 0 |
+
+No new financial QA posting was created; the QA onboarding used a waived setup fee. The historical QA reconciliation remains unchanged and was not forced or rewritten.
+
+### 6. Regression and build results
+
+| Check | Result |
+|---|---|
+| Frontend suite | **PASS — 561/561** |
+| Platform backend non-live suite | **PASS — 11 files, 40 tests** |
+| Integration safety tests | **PASS — 6 tests** |
+| Platform backend build | **PASS** |
+| Frontend build | **PASS** |
+| Operational backend build | **PASS — 144 ESM files** |
+| Operational full test suite | **PASS — 14 passed, 23 skipped** |
+| Operational CORS/import test | **PASS** with justified per-test 15-second timeout |
+| Prisma validation | **PASS** |
+| Five report/API/export regressions | **PASS** from existing targeted suite |
+| Seven historical bug fixes | **PASS** on existing targeted evidence; none reopened |
+
+Skipped Operational tests remain separately classified as skipped integration/database suites; they were not silently treated as passes.
+
+### 7. Actual files changed in this batch
+
+- `Salon SAAS Final Software/backend/src/server.js` — corrected startup database identity check to use base Prisma and the Operational QA database.
+- `Salon SAAS Final Software/backend/src/config/__tests__/securityConfig.test.js` — added a justified 15-second timeout to the slow CORS/import test.
+- `salonsys-saas-platform-portal/frontend/src/features/auth/LoginPage.tsx` — accepted username or email identifiers in the active login form.
+- This consolidated audit file.
+
+All previously uncommitted source changes were preserved. Temporary clone API service was stopped after verification. Required QA services remained isolated on their QA ports; no development service was used for QA writes.
+
+### 8. Remaining blockers and Batch 2 readiness
+
+The Batch 1 P0 blockers are now **cleared for controlled QA testing**:
+
+- QA runtime identity/destination guard: **verified**.
+- QA-LIVE-001 fail-closed behavior: **verified live and with negative preflight cases**.
+- Development backup/restore: **verified**.
+- Isolated migration dry run: **verified**.
+- Development migration itself: **still intentionally blocked** pending explicit approval; source remains unmigrated.
+
+Batch 2 may begin against the isolated QA databases only. It should execute the complete subscription/entitlement lifecycle, owner activation and first login, retry/dead-letter and replay, suspension/reactivation, quota enforcement, financial QA workflows, five-report filtered export reconciliation and broader authenticated browser acceptance. It must not apply migrations to `salonsys_platform_dev`, touch production, or clean the accidental development Operational fixture.
+
+**BATCH 1 STATUS: PASS for QA safety and isolated schema dry run. DEVELOPMENT MIGRATION: BLOCKED pending explicit approval. READY FOR CONTROLLED BATCH 2 QA — NOT A PRODUCTION RELEASE.**

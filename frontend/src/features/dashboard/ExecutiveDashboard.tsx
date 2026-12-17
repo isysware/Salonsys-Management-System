@@ -44,7 +44,7 @@ import {
 export const ExecutiveDashboard: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { state, dispatch } = usePlatformStore();
+  const { state, refreshFromBackend, isLoading } = usePlatformStore();
   const currentDate = state.simulationSettings.currentDate;
 
   const activeTab = searchParams.get('tab') === 'analytics' ? 'analytics' : 'overview';
@@ -79,13 +79,9 @@ export const ExecutiveDashboard: React.FC = () => {
   const outstandingPaisa = selectOutstandingReceivablesPaisa(state);
   const overduePaisa = selectOverdueReceivablesPaisa(state, currentDate);
 
-  // Documented, non-fake state re-evaluation
-  const handleRecalculateState = () => {
-    dispatch({
-      type: 'EVALUATE_SUBSCRIPTION_LIFECYCLE',
-      payload: { asOfDate: currentDate },
-    });
-    setRecalculatedFeedback(`State re-evaluated as of ${formatDisplayDate(currentDate)}`);
+  const handleRecalculateState = async () => {
+    await refreshFromBackend();
+    setRecalculatedFeedback(`Live data refreshed as of ${formatDisplayDate(currentDate)}`);
     setTimeout(() => setRecalculatedFeedback(null), 3000);
   };
 
@@ -100,10 +96,11 @@ export const ExecutiveDashboard: React.FC = () => {
             <SecondaryButton
               variant="outline"
               icon={RefreshCw}
-              onClick={handleRecalculateState}
-              title="Re-evaluate subscription lifecycles & financial balances against simulation clock"
+              onClick={() => void handleRecalculateState()}
+              disabled={isLoading}
+              title="Refresh live dashboard data from the SaaS backend"
             >
-              Re-evaluate State
+              Refresh Live Data
             </SecondaryButton>
 
             <SecondaryButton

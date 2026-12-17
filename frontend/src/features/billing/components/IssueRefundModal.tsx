@@ -253,7 +253,10 @@ export function IssueRefundModal({
         crypto.randomUUID(),
       ) as { id?: string; refundNumber?: string } | null;
 
-      const refundNumber = res?.refundNumber || 'REF-2026-XXXX';
+      const refundNumber = res?.refundNumber;
+      if (!refundNumber) {
+        throw new Error('Backend did not return a refund reference.');
+      }
 
       setSuccessResult({
         refundNumber,

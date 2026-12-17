@@ -65,6 +65,9 @@ const EnvSchema = z.object({
     .transform((v) => v === 'true'),
   OPERATIONAL_INTEGRATION_URL: z.string().trim().url().optional(),
   OPERATIONAL_INTEGRATION_TOKEN: z.string().trim().min(16).optional(),
+  INTEGRATION_ENVIRONMENT: z.enum(['QA', 'DEVELOPMENT', 'PRODUCTION']).optional(),
+  INTEGRATION_EXPECTED_DATABASE: z.string().trim().min(1).optional(),
+  INTEGRATION_ALLOWED_DESTINATION_URL: z.string().trim().url().optional(),
   OPERATIONAL_INTEGRATION_TIMEOUT_MS: z.coerce.number().int().min(500).max(60000).default(10000),
 });
 

@@ -328,11 +328,11 @@ export const AuditCenterPage: React.FC = () => {
         </div>
       </div>
 
-      {/* 2. Simulated Audit Integrity Disclaimer */}
+      {/* 2. Audit Integrity Disclaimer */}
       <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs text-slate-600 flex items-start gap-3">
         <Info className="w-4 h-4 text-[#9D2558] flex-shrink-0 mt-0.5" />
         <div className="leading-relaxed">
-          <strong className="text-slate-900 font-bold">Simulated Forensic Audit Trail:</strong> SalonSys maintains a tamper-evident, append-only audit trail for all multi-tenant SaaS actions. In this client-side demonstration, events are mirrored in canonical local state with sensitive secret masking (<code>••••••••</code>). In production, audit events stream to write-once WORM cloud storage and cryptographic SIEM log sinks.
+          <strong className="text-slate-900 font-bold">Live backend audit trail:</strong> SalonSys records multi-tenant SaaS actions in the protected audit service with sensitive secret masking (<code>••••••••</code>). Exported records retain actor, action, entity and timestamp attribution.
         </div>
       </div>
 

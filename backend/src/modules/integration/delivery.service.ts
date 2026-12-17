@@ -1,6 +1,8 @@
 import { createHmac } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import { getEnv } from '../../config/env.js';
+import { assertConnectedDatabase } from '../../config/databaseTarget.js';
+import { assertIntegrationBoundary } from './integrationSafety.js';
 
 export const INTEGRATION_CONTRACT_VERSION = '2026-12-11.v1';
 
@@ -32,6 +34,21 @@ export async function deliverOutboxEvent(
   const env = getEnv();
   if (!env.OPERATIONAL_INTEGRATION_ENABLED || !env.OPERATIONAL_INTEGRATION_URL || !env.OPERATIONAL_INTEGRATION_TOKEN) {
     return { status: 'SKIPPED' };
+  }
+
+  try {
+    assertIntegrationBoundary({
+      environment: env.INTEGRATION_ENVIRONMENT,
+      expectedDatabase: env.INTEGRATION_EXPECTED_DATABASE,
+      databaseUrl: env.DATABASE_URL,
+      destinationUrl: env.OPERATIONAL_INTEGRATION_URL,
+      allowedDestinationUrl: env.INTEGRATION_ALLOWED_DESTINATION_URL,
+    });
+    await assertConnectedDatabase(prisma, env.INTEGRATION_EXPECTED_DATABASE!);
+  } catch (error) {
+    // Do not claim or send an event when the process is not bound to its
+    // explicitly authorized environment/database/destination.
+    return { status: 'FAILED', error: error instanceof Error ? error.message : 'Integration boundary validation failed.' };
   }
 
   const event = await prisma.transactionalOutboxEvent.findUnique({ where: { id: eventId } });

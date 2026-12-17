@@ -194,7 +194,10 @@ export function ApplyCreditNoteModal({
         targetPurpose: targetPurpose === 'ALL' ? undefined : targetPurpose,
       }) as { id?: string; creditNoteNumber?: string } | null;
 
-      const cnNumber = res?.creditNoteNumber || 'CN-2026-XXXX';
+      const cnNumber = res?.creditNoteNumber;
+      if (!cnNumber) {
+        throw new Error('Backend did not return a credit-note reference.');
+      }
 
       setSuccessResult({
         creditNoteNumber: cnNumber,

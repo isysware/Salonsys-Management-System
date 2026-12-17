@@ -14646,14 +14646,12 @@ describe('Financial Engine & Domain State Tests', () => {
         )
       )
     );
-    expect(centerHtml).toContain('Reports &amp; Analytics Center');
-    expect(centerHtml).toContain('1. Detailed Income Report');
-    expect(centerHtml).toContain('2. Salon Growth &amp; Status Report');
-    expect(centerHtml).toContain('3. Outstanding &amp; Receivables Report');
-    expect(centerHtml).toContain('4. MRR &amp; ARR Report');
-    expect(centerHtml).toContain('5. Renewals &amp; Subscription Pipeline');
-    expect(centerHtml).toContain('6. Churn &amp; Client Retention Report');
-    expect(centerHtml).toContain('7. Collections &amp; Payment Performance');
+    expect(centerHtml).toContain('Reports &amp; Analytics');
+    expect(centerHtml).toContain('Revenue, Invoices &amp; Tax');
+    expect(centerHtml).toContain('Collections, Advances &amp; Refunds');
+    expect(centerHtml).toContain('Subscriptions, Renewals &amp; Retention');
+    expect(centerHtml).toContain('Salon Growth &amp; Plan Performance');
+    expect(centerHtml).toContain('Payment Accounts &amp; Transfers');
 
     // 2. Official Printable Report Modal
     const modalHtml = renderToString(
@@ -14929,7 +14927,7 @@ describe('Financial Engine & Domain State Tests', () => {
     expect(collHtml).toContain('Uncleared Float / Proofs');
   });
 
-  it('467. ReportsCenterPage renders all 12 analytical report family cards with live preview metrics', () => {
+  it('467. ReportsCenterPage renders the five approved canonical report cards', () => {
     const centerHtml = renderToString(
       React.createElement(
         PlatformProvider,
@@ -14941,15 +14939,12 @@ describe('Financial Engine & Domain State Tests', () => {
         )
       )
     );
-    expect(centerHtml).toContain('Reports &amp; Analytics Center');
-    expect(centerHtml).toContain('7 Audited SaaS Reports');
-    expect(centerHtml).toContain('1. Detailed Income Report');
-    expect(centerHtml).toContain('2. Salon Growth &amp; Status Report');
-    expect(centerHtml).toContain('3. Outstanding &amp; Receivables Report');
-    expect(centerHtml).toContain('4. MRR &amp; ARR Report');
-    expect(centerHtml).toContain('5. Renewals &amp; Subscription Pipeline');
-    expect(centerHtml).toContain('6. Churn &amp; Client Retention Report');
-    expect(centerHtml).toContain('7. Collections &amp; Payment Performance');
+    expect(centerHtml).toContain('Reports &amp; Analytics');
+    expect(centerHtml).toContain('Revenue, Invoices &amp; Tax');
+    expect(centerHtml).toContain('Collections, Advances &amp; Refunds');
+    expect(centerHtml).toContain('Subscriptions, Renewals &amp; Retention');
+    expect(centerHtml).toContain('Salon Growth &amp; Plan Performance');
+    expect(centerHtml).toContain('Payment Accounts &amp; Transfers');
   });
 
   it('468. NAVIGATION_GROUPS contains clean Reports & Analytics Center hub under reporting', () => {
@@ -16155,9 +16150,9 @@ describe('Financial Engine & Domain State Tests', () => {
         )
       )
     );
-    expect(centerHtml).toContain('Reports &amp; Analytics Center');
-    expect(centerHtml).toContain('1. Detailed Income Report');
-    expect(centerHtml).toContain('7. Collections &amp; Payment Performance');
+    expect(centerHtml).toContain('Reports &amp; Analytics');
+    expect(centerHtml).toContain('Revenue, Invoices &amp; Tax');
+    expect(centerHtml).toContain('Payment Accounts &amp; Transfers');
     expect(centerHtml).not.toContain('Balance Sheet');
     expect(centerHtml).not.toContain('Operating Expenses');
     expect(centerHtml).not.toContain('Operating Profit &amp; Loss');

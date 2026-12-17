@@ -1024,7 +1024,7 @@ export const SalonOnboardingWizard: React.FC = () => {
                   <div className="space-y-0.5">
                     <span className="font-bold">Credential Provisioning Notice:</span>
                     <p className="text-[11px] text-amber-800">
-                      Owner credentials and password activation links are generated deterministically in the platform simulation. No real SMS or email messages are dispatched outside the platform portal.
+                      The backend creates the owner account and secure activation handoff. Email/SMS delivery is not configured in this environment, so the returned handoff must be completed through the supported activation flow.
                     </p>
                   </div>
                 </div>
@@ -1621,7 +1621,7 @@ export const SalonOnboardingWizard: React.FC = () => {
                             </span>
                           </div>
                           <p className="text-xs text-slate-500 mt-0.5">
-                            Simulated tenant entity, branch network, SaaS subscription, and initial invoice recorded in PlatformStore.
+                            Tenant, branch network, SaaS subscription, and initial invoice were persisted by the SaaS backend.
                           </p>
                         </div>
                       </div>
@@ -1743,7 +1743,7 @@ export const SalonOnboardingWizard: React.FC = () => {
                         </div>
                         <div className="text-xs text-slate-600">{owner.name} ({owner.email})</div>
                         <p className="text-[10px] text-slate-400 italic leading-tight pt-1">
-                          Simulated login identity. Real authentication and credentials are not generated in this frontend phase.
+                          Backend owner account. Complete activation through the secure owner handoff; credentials are not displayed in this portal.
                         </p>
                       </div>
                     </div>
@@ -2150,7 +2150,7 @@ export const SalonOnboardingWizard: React.FC = () => {
                         {/* Payment Notes */}
                         <div className="space-y-1.5 pt-2">
                           <label className="block text-xs font-semibold text-slate-700">
-                            Simulated Payment Notes / Memo <span className="text-slate-400 font-normal">(Optional)</span>
+                            Payment Notes / Memo <span className="text-slate-400 font-normal">(Optional)</span>
                           </label>
                           <input
                             type="text"
@@ -2174,7 +2174,7 @@ export const SalonOnboardingWizard: React.FC = () => {
                       />
                       <label htmlFor="confirm-onboard-checkbox" className="text-xs text-slate-600 leading-relaxed cursor-pointer">
                         <strong className="text-slate-900 block font-semibold">
-                          Confirm Simulated Platform Onboarding Execution:
+                          Confirm platform onboarding execution:
                         </strong>
                         I confirm that the draft commercial specifications and initial payment selections are accurate. Submitting will execute a single atomic <code>ONBOARD_TENANT</code> command to provision the salon company, subscription contract, first invoice, and financial ledger entry.
                       </label>

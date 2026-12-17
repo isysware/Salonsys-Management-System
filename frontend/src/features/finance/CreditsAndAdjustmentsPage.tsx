@@ -111,7 +111,7 @@ export const CreditsAndAdjustmentsPage: React.FC = () => {
         const tenant = state.tenants.find((t) => t.id === cn.tenantId);
         list.push({
           id: cn.id,
-          referenceNumber: cn.creditNoteNumber || `CN-${cn.id.slice(0, 8)}`,
+          referenceNumber: cn.creditNoteNumber || '—',
           type: 'CREDIT_NOTE',
           date: cn.issuedAt ? cn.issuedAt.split('T')[0] : currentDate,
           tenantId: cn.tenantId,
@@ -149,7 +149,7 @@ export const CreditsAndAdjustmentsPage: React.FC = () => {
 
       return {
         id: r.id,
-        referenceNumber: r.refundNumber || `REF-${r.id.slice(0, 8)}`,
+        referenceNumber: r.refundNumber || '—',
         type: 'REFUND',
         date: r.refundDate || (r.createdAt ? r.createdAt.split('T')[0] : currentDate),
         tenantId: r.tenantId,

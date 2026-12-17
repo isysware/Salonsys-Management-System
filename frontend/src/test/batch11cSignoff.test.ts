@@ -133,8 +133,8 @@ describe('Batch 11C: Final Frontend Sign-off, End-to-End QA & Backend Readiness'
     expect(appContent).toContain('Route path="reports/collections-performance"');
 
     // Archived routes redirect
-    expect(appContent).toContain('Route path="reports/income-expense" element={<Navigate to="/reports" replace />}');
-    expect(appContent).toContain('Route path="reports/balance-sheet" element={<Navigate to="/reports" replace />}');
+    expect(appContent).toContain('Route path="reports/income-expense" element={<Navigate to="/reports/revenue-invoices-tax" replace />}');
+    expect(appContent).toContain('Route path="reports/balance-sheet" element={<Navigate to="/reports/payment-accounts-transfers" replace />}');
     expect(appContent).toContain('Route path="finance/expenses" element={<Navigate to="/finance/client-ledgers" replace />}');
     expect(appContent).toContain('Route path="finance/trial-balance" element={<Navigate to="/finance/client-ledgers" replace />}');
 

@@ -20,7 +20,7 @@ export function requireDatabaseTarget(url: string | undefined, expected: Authori
   return actual;
 }
 
-export async function assertConnectedDatabase(prisma: PrismaClient, expected: AuthorizedDatabase): Promise<void> {
+export async function assertConnectedDatabase(prisma: PrismaClient, expected: string): Promise<void> {
   const result = await prisma.$queryRaw<Array<{ database_name: string }>>`SELECT current_database() AS database_name`;
   if (result[0]?.database_name !== expected) {
     throw new Error(`[Database Guard] Connected database '${result[0]?.database_name ?? 'unknown'}' is not authorized for '${expected}'.`);
