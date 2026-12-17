@@ -783,6 +783,7 @@ export async function manageSubscriptionLifecycle(
         subscriptionId: sub.id,
         lifecycleAction: input.action,
         effectiveSubscriptionStatus: nextStatus,
+        subscriptionStatus: nextStatus,
         effectiveTenantStatus: nextTenantStatus,
         allowedModules: sub.contractSnapshot?.allowedModules ?? [],
       },
@@ -1505,7 +1506,7 @@ export async function createOrExecutePlanChange(
       await enqueueOutboxEvent(tx, {
         aggregateType: 'Tenant',
         aggregateId: sub.tenantId,
-        eventType: 'plan_entitlements.updated',
+          eventType: 'plan_entitlements.updated',
         correlationId: actor.correlationId,
         payload: {
           platformTenantId: sub.tenantId,
@@ -1514,6 +1515,12 @@ export async function createOrExecutePlanChange(
           planVersionId: targetVersion.id,
           allowedModules: targetFeatures,
           step4BillingDependency: preview.step4BillingDependency,
+          subscriptionStatus: sub.status,
+          quotas: {
+            maxBranches: targetVersion.quota?.maxBranches ?? targetVersion.includedBranches,
+            maxStaff: targetVersion.quota?.maxStaff ?? 8,
+            maxDevices: targetVersion.quota?.maxDevices ?? 1,
+          },
         },
       });
 

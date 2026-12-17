@@ -7,6 +7,7 @@
 
 import React from 'react';
 import { renderToString } from 'react-dom/server';
+import { AuthProvider } from '../context/AuthContext';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
@@ -5713,7 +5714,7 @@ describe('Financial Engine & Domain State Tests', () => {
         React.createElement(
           MemoryRouter,
           { initialEntries: ['/plans'] },
-          React.createElement(PlansCataloguePage, null)
+          React.createElement(AuthProvider, null, React.createElement(PlansCataloguePage, null))
         )
       )
     );
@@ -7106,7 +7107,7 @@ describe('Financial Engine & Domain State Tests', () => {
           React.createElement(
             PlatformProvider,
             null,
-            React.createElement(PlansCataloguePage, null)
+            React.createElement(AuthProvider, null, React.createElement(PlansCataloguePage, null))
           )
         )
       );
@@ -15708,7 +15709,7 @@ describe('Financial Engine & Domain State Tests', () => {
         React.createElement(
           MemoryRouter,
           null,
-          React.createElement(SettingsCenterPage)
+          React.createElement(AuthProvider, null, React.createElement(SettingsCenterPage))
         )
       )
     );

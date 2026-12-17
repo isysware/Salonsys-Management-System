@@ -2463,3 +2463,164 @@ Inventory direct API was also tested with BASIC and returned 403. An enabled POS
 5. Full authenticated browser testing and the complete regression suite remain outstanding; the frontend test runner also needs host resource recovery before execution.
 
 Final readiness: **NOT ACCEPTED for final local release sign-off yet**. The critical BASIC disabled-feature API bypasses tested in this batch are fixed and fail closed, but the required full plan-management, browser, custom-plan, export, quota and lifecycle acceptance evidence is incomplete.
+
+## FINAL PLANS & ENTITLEMENTS  COMPLETE QA ACCEPTANCE
+
+Date: 2026-12-17
+
+This closure pass used the current source and isolated QA databases only. No development or production database write, migration, reset, tenant cleanup, financial posting, or integration delivery to a non-QA receiver was performed.
+
+### 1. Actual changes in this closure pass
+
+The Operational application now treats Client Khata as an explicit action-level entitlement. The client directory remains available to a plan with `clients`, but client financial statistics and outstanding balances are not fetched or returned when `client_khata` is absent. The POS `/invoices/outstanding` action now requires `client_khata`; it cannot inherit access merely from the broader POS/invoice route. The Operational feature registry marks `client_khata` as implemented for this action contract and maps `/reports/cash-drawer` to `cash`.
+
+SaaS plan validation now uses one authoritative selectable-feature check during create, draft edit, and publish. Unsupported, unavailable, partial, unknown, duplicate, and dependency-invalid module selections are rejected. In particular, `loyalty`, `branded_sms`, and the currently partial `biometrics` capability cannot be published as working plan entitlements, and `client_khata` requires `clients`.
+
+The following files were changed for this pass:
+
+- `salonsys-saas-platform-portal/backend/src/modules/plans/plans.service.ts`
+- `Salon SAAS Final Software/feature-registry.json`
+- `Salon SAAS Final Software/backend/src/middleware/requireFeature.js`
+- `Salon SAAS Final Software/backend/src/middleware/authenticate.js`
+- `Salon SAAS Final Software/backend/src/modules/clients/clients.service.js`
+- `Salon SAAS Final Software/backend/src/modules/pos/pos.routes.js`
+- `Salon SAAS Final Software/backend/src/lib/entitlement.test.js`
+- `Salon SAAS Final Software/backend/src/modules/bookings/__tests__/bookings.test.js`
+- `Salon SAAS Final Software/backend/src/modules/dashboard/__tests__/staffDashboard.test.js`
+
+Existing unrelated working-tree changes were preserved.
+
+### 2. Dynamic module registry result
+
+| Requirement | Result | Evidence |
+|---|---|---|
+| Current catalogue has all 20 approved keys | PASS | SaaS QA `/plans/features/catalog` returned `totalFeatures: 20`. |
+| Unsupported modules visibly classified | PASS | `loyalty` and `branded_sms` are unavailable; `biometrics` is partial and non-configurable. |
+| Create/Edit/Publish rejects unsupported keys | PASS | Real QA draft edit containing `loyalty` returned `UNSUPPORTED_PLAN_FEATURE`; the same validator now runs at create, edit and publish. |
+| New arbitrary module auto-registration from database | BLOCKED | Prisma `FeatureKey` enum is used by plan drafts, entitlements and subscription snapshots. A genuine DB registry requires a backward-compatible schema/data migration and Operational contract update; no unapproved migration was performed. |
+| Existing snapshots preserved | PASS | No historical plan or subscription snapshot was rewritten. |
+
+Current status remains **PARTIALLY DYNAMIC**, not fully database-driven. The backend catalogue is authoritative for the existing 20-key contract, but adding an arbitrary new key still requires source/schema support.
+
+### 3. Twenty-key entitlement coverage
+
+| Key | Operational mapping | Direct backend enforcement | Status |
+|---|---|---|---|
+| `pos` | `/pos`, `/invoices` | Yes | PASS |
+| `services` | `/services`, `/service-categories` | Yes | PASS |
+| `packages` | `/packages` | Yes | PASS |
+| `clients` | `/clients` | Yes | PASS |
+| `client_khata` | Client financial stats and `/invoices/outstanding` action | Yes, explicit action gate | PASS implementation; no-khata live tenant fixture not available for an end-to-end denial run |
+| `appointments` | `/appointments`, appointment report | Yes | PASS |
+| `bookings` | `/bookings` | Yes | PASS |
+| `cash` | Cash routes and `/reports/cash-drawer` | Yes | PASS |
+| `expenses` | `/expenses`, `/expense-categories` | Yes | PASS |
+| `attendance` | Attendance/leave/overtime routes | Yes | PASS |
+| `payroll` | Payroll routes | Yes | PASS |
+| `commission` | Commission routes | Yes | PASS |
+| `tips` | Tips routes | Yes | PASS |
+| `reports_basic` | Basic dashboard/report routes | Yes | PASS |
+| `reports_advanced` | Advanced analytics/report routes | Yes | PASS |
+| `inventory` | Inventory/purchase/stock routes | Yes | PASS |
+| `vendors` | Supplier/vendor routes | Yes, independent from inventory | PASS |
+| `loyalty` | No implemented Operational capability | Explicit deny | PASS safe denial |
+| `biometrics` | Device routes | Yes, canonical key | PARTIAL capability; not selectable as a fully implemented plan feature |
+| `branded_sms` | No implemented Operational capability | Explicit deny | PASS safe denial |
+
+Client Khata is not a standalone page in the current Operational application. Its contract is action-level: directory lookup is separate, while balances, outstanding receivables and dues collection require the Khata entitlement. This closes the prior indirect-access gap without creating a second ledger engine.
+
+### 4. Real isolated QA plan-management flow
+
+QA SaaS database identity was verified as `salonsys_platform_qa_batch2_20261214`; the Operational QA database identity was verified as `salon_saas_qa_batch2_20261214`. A disposable custom plan was created through the live isolated SaaS API:
+
+| Check | Evidence | Result |
+|---|---|---|
+| Create without manual code | `QA_CLOSURE_CUSTOM_20261217191541` generated from the plan name | PASS |
+| Catalog discovery | 20 catalogue entries returned | PASS |
+| Initial pricing persistence | `100000`, `1200000`, `100000` integer paisa values | PASS |
+| Module persistence | `services, clients, client_khata, reports_basic` | PASS |
+| Unsupported edit rejection | `loyalty` returned `UNSUPPORTED_PLAN_FEATURE` | PASS |
+| Draft edit | Monthly value changed to `125050` paisa | PASS |
+| First publish | Version 1, public ID `100004`, monthly `125050` paisa | PASS |
+| Same-day duplicate effective date | Returned `DUPLICATE_EFFECTIVE_DATE` | PASS safe rejection |
+| Next draft/version | Future-dated version 2 published for `2026-12-18`, monthly `130000` paisa | PASS |
+| Historical version preservation | Version 1 remained `125050` while version 2 was `130000` | PASS |
+| Custom salon assignment and Operational synchronization | No write batch executed | BLOCKED / NOT TESTED |
+
+The plan-management API flow is therefore **PASS for create, edit, validation, publish and version immutability**, but the complete release acceptance remains incomplete because assignment and cross-system synchronization were not executed in this pass.
+
+### 5. Operational access evidence
+
+Fresh source was run on an ephemeral Operational listener against the isolated QA database. Signed test sessions were generated from existing QA user rows without changing credentials. Results:
+
+| QA entitlement snapshot | Endpoint | HTTP/result |
+|---|---|---|
+| BASIC | `/appointments` | 403 `MODULE_NOT_ENTITLED` |
+| BASIC | `/reports/operating-profit` | 403 `MODULE_NOT_ENTITLED` |
+| BASIC | `/suppliers` | 403 `MODULE_NOT_ENTITLED` |
+| BASIC | `/clients` | 200 |
+| BASIC | `/invoices/outstanding` | 200; Khata-enabled BASIC action allowed |
+| BASIC | `/reports/cash-drawer` | 403 `MODULE_NOT_ENTITLED` |
+| STANDARD | `/appointments` | 200 |
+| STANDARD | `/reports/operating-profit` | 200 |
+| STANDARD | `/suppliers` | 403 `MODULE_NOT_ENTITLED` |
+| STANDARD | `/reports/cash-drawer` | 200 |
+| PRO | `/appointments` | 200 |
+| PRO | `/reports/operating-profit` | 200 |
+| PRO | `/suppliers` | 200 |
+
+Unknown routes, missing/invalid entitlement snapshots, unknown feature keys, and unsupported feature keys remain fail-closed through the existing middleware and unit coverage. A dedicated live no-`client_khata` tenant denial was not created in order to avoid unnecessary tenant writes; the action middleware and unit denial are present.
+
+### 6. Reporting access classification
+
+The current Operational report contract is classified as follows:
+
+| Report family | Required plan feature | Role/action layer | Result |
+|---|---|---|---|
+| Sales invoices, income/expense, tax, detailed expenses and basic dashboard | `reports_basic` | Existing role authorization | Mapped and enforced |
+| Appointment report | `appointments` | Existing role authorization | Mapped and enforced |
+| Operating profit, payment accounts, staff analytics, detailed income and COGS | `reports_advanced` | Existing role authorization | Mapped and enforced |
+| Inventory analytics | `inventory` | Existing role authorization | Mapped and enforced |
+| Attendance report | `reports_advanced` plus attendance route contract where applicable | Existing role authorization | Mapped and enforced |
+| Cash drawer report | `cash` | Existing role authorization | Mapped and enforced |
+
+No separate server-side export namespace was found in the Operational application; browser PDF/XLSX exports use already-authorized report responses. Browser export acceptance itself remains NOT TESTED.
+
+### 7. Test/build evidence
+
+| Check | Result |
+|---|---|
+| SaaS backend TypeScript build | PASS |
+| SaaS backend TypeScript lint/no-emit check | PASS |
+| SaaS frontend Vite build | PASS |
+| SaaS frontend TypeScript check | PASS |
+| SaaS non-live regression tests | PASS: 11 files, 40 tests |
+| Operational backend build | PASS: 147 files syntax verified |
+| Operational frontend Vite build | PASS |
+| Operational entitlement/mapping tests | PASS: 5 tests |
+| Operational security/bookings/dashboard regression tests | PASS: 4 files, 19 tests |
+| QA SaaS custom plan API flow | PASS for create/edit/publish/version checks |
+| QA BASIC/STANDARD/PRO direct access matrix | PASS for tested endpoints |
+| Full authenticated Chrome browser flow | NOT TESTED; browser/host execution was unavailable and prior Node browser tooling reported `uv_os_get_passwd ENOMEM` |
+| Full live database regression suite | NOT RUN; source tests containing live write/isolation fixtures were not run against development and were not silently treated as PASS |
+| Development/production migration or write | NONE |
+
+### 8. Final acceptance status
+
+| Acceptance item | Status |
+|---|---|
+| Plan create/edit/publish/version history | PASS for isolated SaaS API; browser not tested |
+| Dynamic arbitrary database module registry | BLOCKED / PARTIAL due fixed Prisma enum contract |
+| Client Khata action permission | PASS implementation; full no-khata live denial NOT TESTED |
+| All 20 module mappings | PASS for source mapping and tested route families; browser coverage pending |
+| BASIC restrictions | PASS for tested direct APIs |
+| STANDARD restrictions | PASS for tested direct APIs |
+| PRO restrictions | PASS for tested direct APIs |
+| CUSTOM exact Operational restrictions | BLOCKED / NOT TESTED because custom salon assignment was not executed |
+| Plan-specific reporting pages and exports | PARTIAL; backend route checks pass, browser/export checks pending |
+| Branch/staff/user/device quota acceptance | PARTIAL; implementation exists, device check is covered, live over-limit matrix not run |
+| Upgrade/downgrade/suspension/reactivation | BLOCKED / NOT TESTED |
+| SaaS-to-Operational synchronization/replay | BLOCKED / NOT TESTED in this closure pass |
+| Authenticated browser refresh/relogin | NOT TESTED |
+
+Final status: **PARTIAL / NOT ACCEPTED for final local release sign-off**. The plan-management API and the previously vulnerable entitlement paths are now materially safer and directly verified in isolated QA. Release acceptance still requires a disposable custom-plan provisioning lifecycle, no-Khata live denial, quota/lifecycle/replay tests, report export verification, and authenticated Chrome browser evidence. No development or production migration is authorized by this result.

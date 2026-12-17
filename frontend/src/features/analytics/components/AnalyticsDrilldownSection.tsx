@@ -74,7 +74,7 @@ export const AnalyticsDrilldownSection: React.FC = () => {
   ];
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm font-sans space-y-3">
+    <div className="bg-gradient-to-br from-white/90 via-white/75 to-[#FFF1F5]/60 backdrop-blur-2xl ring-1 ring-inset ring-white/80 rounded-2xl border border-white/70 p-5 shadow-[0_8px_24px_rgba(24,25,27,0.05)] transition-all duration-300 font-sans space-y-3">
       <div className="flex items-center justify-between border-b border-slate-100 pb-2">
         <div>
           <h3 className="text-sm font-bold text-slate-900 tracking-tight">

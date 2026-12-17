@@ -49,7 +49,7 @@ export const AnalyticsKPIGrid: React.FC<AnalyticsKPIGridProps> = ({ summary, onD
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
           {/* Total Salons */}
-          <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex flex-col justify-between hover:border-[#9D2558]/30 transition-all">
+          <div className="p-4 rounded-2xl bg-gradient-to-br from-white/90 via-white/75 to-[#FFF1F5]/60 backdrop-blur-2xl ring-1 ring-inset ring-white/80 border border-white/70 shadow-[0_8px_24px_rgba(24,25,27,0.05)] flex flex-col justify-between hover:border-[#9D2558]/35 hover:shadow-[0_12px_30px_rgba(157,37,88,0.10)] hover:-translate-y-0.5 transition-all duration-300">
             <div className="flex items-center justify-between text-slate-500 mb-1">
               <span className="text-[11px] font-bold uppercase tracking-wider">Total Registered Fleet</span>
               <Building2 className="w-4 h-4 text-[#9D2558]" />
@@ -71,7 +71,7 @@ export const AnalyticsKPIGrid: React.FC<AnalyticsKPIGridProps> = ({ summary, onD
           </div>
 
           {/* Active Paying Fleet */}
-          <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex flex-col justify-between hover:border-[#9D2558]/30 transition-all">
+          <div className="p-4 rounded-2xl bg-gradient-to-br from-white/90 via-white/75 to-[#FFF1F5]/60 backdrop-blur-2xl ring-1 ring-inset ring-white/80 border border-white/70 shadow-[0_8px_24px_rgba(24,25,27,0.05)] flex flex-col justify-between hover:border-[#9D2558]/35 hover:shadow-[0_12px_30px_rgba(157,37,88,0.10)] hover:-translate-y-0.5 transition-all duration-300">
             <div className="flex items-center justify-between text-slate-500 mb-1">
               <span className="text-[11px] font-bold uppercase tracking-wider">Active Subscribers</span>
               <Users className="w-4 h-4 text-emerald-600" />
@@ -97,7 +97,7 @@ export const AnalyticsKPIGrid: React.FC<AnalyticsKPIGridProps> = ({ summary, onD
           </div>
 
           {/* Grace & At-Risk */}
-          <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex flex-col justify-between hover:border-[#9D2558]/30 transition-all">
+          <div className="p-4 rounded-2xl bg-gradient-to-br from-white/90 via-white/75 to-[#FFF1F5]/60 backdrop-blur-2xl ring-1 ring-inset ring-white/80 border border-white/70 shadow-[0_8px_24px_rgba(24,25,27,0.05)] flex flex-col justify-between hover:border-[#9D2558]/35 hover:shadow-[0_12px_30px_rgba(157,37,88,0.10)] hover:-translate-y-0.5 transition-all duration-300">
             <div className="flex items-center justify-between text-slate-500 mb-1">
               <span className="text-[11px] font-bold uppercase tracking-wider">Grace &amp; Past Due</span>
               <AlertTriangle className="w-4 h-4 text-amber-500" />
@@ -119,7 +119,7 @@ export const AnalyticsKPIGrid: React.FC<AnalyticsKPIGridProps> = ({ summary, onD
           </div>
 
           {/* Suspended & Cancelled */}
-          <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex flex-col justify-between hover:border-[#9D2558]/30 transition-all">
+          <div className="p-4 rounded-2xl bg-gradient-to-br from-white/90 via-white/75 to-[#FFF1F5]/60 backdrop-blur-2xl ring-1 ring-inset ring-white/80 border border-white/70 shadow-[0_8px_24px_rgba(24,25,27,0.05)] flex flex-col justify-between hover:border-[#9D2558]/35 hover:shadow-[0_12px_30px_rgba(157,37,88,0.10)] hover:-translate-y-0.5 transition-all duration-300">
             <div className="flex items-center justify-between text-slate-500 mb-1">
               <span className="text-[11px] font-bold uppercase tracking-wider">Suspended &amp; Churned</span>
               <UserX className="w-4 h-4 text-rose-600" />
@@ -163,7 +163,7 @@ export const AnalyticsKPIGrid: React.FC<AnalyticsKPIGridProps> = ({ summary, onD
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
           {/* Gross Billed */}
-          <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex flex-col justify-between hover:border-[#9D2558]/30 transition-all">
+          <div className="p-4 rounded-2xl bg-gradient-to-br from-white/90 via-white/75 to-[#FFF1F5]/60 backdrop-blur-2xl ring-1 ring-inset ring-white/80 border border-white/70 shadow-[0_8px_24px_rgba(24,25,27,0.05)] flex flex-col justify-between hover:border-[#9D2558]/35 hover:shadow-[0_12px_30px_rgba(157,37,88,0.10)] hover:-translate-y-0.5 transition-all duration-300">
             <div className="flex items-center justify-between text-slate-500 mb-1">
               <span className="text-[11px] font-bold uppercase tracking-wider">Gross Billed (Invoiced)</span>
               <Receipt className="w-4 h-4 text-[#9D2558]" />
@@ -185,7 +185,7 @@ export const AnalyticsKPIGrid: React.FC<AnalyticsKPIGridProps> = ({ summary, onD
           </div>
 
           {/* Recognized SaaS Revenue */}
-          <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex flex-col justify-between hover:border-[#9D2558]/30 transition-all">
+          <div className="p-4 rounded-2xl bg-gradient-to-br from-white/90 via-white/75 to-[#FFF1F5]/60 backdrop-blur-2xl ring-1 ring-inset ring-white/80 border border-white/70 shadow-[0_8px_24px_rgba(24,25,27,0.05)] flex flex-col justify-between hover:border-[#9D2558]/35 hover:shadow-[0_12px_30px_rgba(157,37,88,0.10)] hover:-translate-y-0.5 transition-all duration-300">
             <div className="flex items-center justify-between text-slate-500 mb-1">
               <span className="text-[11px] font-bold uppercase tracking-wider">Recognized SaaS Revenue</span>
               <TrendingUp className="w-4 h-4 text-indigo-600" />
@@ -207,7 +207,7 @@ export const AnalyticsKPIGrid: React.FC<AnalyticsKPIGridProps> = ({ summary, onD
           </div>
 
           {/* Outstanding Receivables */}
-          <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex flex-col justify-between hover:border-[#9D2558]/30 transition-all">
+          <div className="p-4 rounded-2xl bg-gradient-to-br from-white/90 via-white/75 to-[#FFF1F5]/60 backdrop-blur-2xl ring-1 ring-inset ring-white/80 border border-white/70 shadow-[0_8px_24px_rgba(24,25,27,0.05)] flex flex-col justify-between hover:border-[#9D2558]/35 hover:shadow-[0_12px_30px_rgba(157,37,88,0.10)] hover:-translate-y-0.5 transition-all duration-300">
             <div className="flex items-center justify-between text-slate-500 mb-1">
               <span className="text-[11px] font-bold uppercase tracking-wider">Total Outstanding</span>
               <Clock className="w-4 h-4 text-amber-600" />
@@ -229,7 +229,7 @@ export const AnalyticsKPIGrid: React.FC<AnalyticsKPIGridProps> = ({ summary, onD
           </div>
 
           {/* Customer Advances (Khata) */}
-          <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex flex-col justify-between hover:border-[#9D2558]/30 transition-all">
+          <div className="p-4 rounded-2xl bg-gradient-to-br from-white/90 via-white/75 to-[#FFF1F5]/60 backdrop-blur-2xl ring-1 ring-inset ring-white/80 border border-white/70 shadow-[0_8px_24px_rgba(24,25,27,0.05)] flex flex-col justify-between hover:border-[#9D2558]/35 hover:shadow-[0_12px_30px_rgba(157,37,88,0.10)] hover:-translate-y-0.5 transition-all duration-300">
             <div className="flex items-center justify-between text-slate-500 mb-1">
               <span className="text-[11px] font-bold uppercase tracking-wider">Customer Advances (Khata)</span>
               <Wallet className="w-4 h-4 text-teal-600" />
@@ -273,7 +273,7 @@ export const AnalyticsKPIGrid: React.FC<AnalyticsKPIGridProps> = ({ summary, onD
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
           {/* Cleared Net Collections */}
-          <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex flex-col justify-between hover:border-[#9D2558]/30 transition-all">
+          <div className="p-4 rounded-2xl bg-gradient-to-br from-white/90 via-white/75 to-[#FFF1F5]/60 backdrop-blur-2xl ring-1 ring-inset ring-white/80 border border-white/70 shadow-[0_8px_24px_rgba(24,25,27,0.05)] flex flex-col justify-between hover:border-[#9D2558]/35 hover:shadow-[0_12px_30px_rgba(157,37,88,0.10)] hover:-translate-y-0.5 transition-all duration-300">
             <div className="flex items-center justify-between text-slate-500 mb-1">
               <span className="text-[11px] font-bold uppercase tracking-wider">Cleared Net Collections</span>
               <CheckCircle2 className="w-4 h-4 text-emerald-600" />
@@ -295,7 +295,7 @@ export const AnalyticsKPIGrid: React.FC<AnalyticsKPIGridProps> = ({ summary, onD
           </div>
 
           {/* Gross Collections */}
-          <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex flex-col justify-between hover:border-[#9D2558]/30 transition-all">
+          <div className="p-4 rounded-2xl bg-gradient-to-br from-white/90 via-white/75 to-[#FFF1F5]/60 backdrop-blur-2xl ring-1 ring-inset ring-white/80 border border-white/70 shadow-[0_8px_24px_rgba(24,25,27,0.05)] flex flex-col justify-between hover:border-[#9D2558]/35 hover:shadow-[0_12px_30px_rgba(157,37,88,0.10)] hover:-translate-y-0.5 transition-all duration-300">
             <div className="flex items-center justify-between text-slate-500 mb-1">
               <span className="text-[11px] font-bold uppercase tracking-wider">Gross Collections</span>
               <BadgeDollarSign className="w-4 h-4 text-blue-600" />
@@ -317,7 +317,7 @@ export const AnalyticsKPIGrid: React.FC<AnalyticsKPIGridProps> = ({ summary, onD
           </div>
 
           {/* Refunds & Reversals */}
-          <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex flex-col justify-between hover:border-[#9D2558]/30 transition-all">
+          <div className="p-4 rounded-2xl bg-gradient-to-br from-white/90 via-white/75 to-[#FFF1F5]/60 backdrop-blur-2xl ring-1 ring-inset ring-white/80 border border-white/70 shadow-[0_8px_24px_rgba(24,25,27,0.05)] flex flex-col justify-between hover:border-[#9D2558]/35 hover:shadow-[0_12px_30px_rgba(157,37,88,0.10)] hover:-translate-y-0.5 transition-all duration-300">
             <div className="flex items-center justify-between text-slate-500 mb-1">
               <span className="text-[11px] font-bold uppercase tracking-wider">Refunds &amp; Adjustments</span>
               <RotateCcw className="w-4 h-4 text-rose-600" />
@@ -339,7 +339,7 @@ export const AnalyticsKPIGrid: React.FC<AnalyticsKPIGridProps> = ({ summary, onD
           </div>
 
           {/* Collection Efficiency */}
-          <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex flex-col justify-between hover:border-[#9D2558]/30 transition-all">
+          <div className="p-4 rounded-2xl bg-gradient-to-br from-white/90 via-white/75 to-[#FFF1F5]/60 backdrop-blur-2xl ring-1 ring-inset ring-white/80 border border-white/70 shadow-[0_8px_24px_rgba(24,25,27,0.05)] flex flex-col justify-between hover:border-[#9D2558]/35 hover:shadow-[0_12px_30px_rgba(157,37,88,0.10)] hover:-translate-y-0.5 transition-all duration-300">
             <div className="flex items-center justify-between text-slate-500 mb-1">
               <span className="text-[11px] font-bold uppercase tracking-wider">Collection Realization Rate</span>
               <Percent className="w-4 h-4 text-[#9D2558]" />
@@ -383,7 +383,7 @@ export const AnalyticsKPIGrid: React.FC<AnalyticsKPIGridProps> = ({ summary, onD
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
           {/* Contracted MRR */}
-          <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex flex-col justify-between hover:border-[#9D2558]/30 transition-all">
+          <div className="p-4 rounded-2xl bg-gradient-to-br from-white/90 via-white/75 to-[#FFF1F5]/60 backdrop-blur-2xl ring-1 ring-inset ring-white/80 border border-white/70 shadow-[0_8px_24px_rgba(24,25,27,0.05)] flex flex-col justify-between hover:border-[#9D2558]/35 hover:shadow-[0_12px_30px_rgba(157,37,88,0.10)] hover:-translate-y-0.5 transition-all duration-300">
             <div className="flex items-center justify-between text-slate-500 mb-1">
               <span className="text-[11px] font-bold uppercase tracking-wider">Contracted MRR</span>
               <Sparkles className="w-4 h-4 text-[#9D2558]" />
@@ -405,7 +405,7 @@ export const AnalyticsKPIGrid: React.FC<AnalyticsKPIGridProps> = ({ summary, onD
           </div>
 
           {/* ARR Run Rate */}
-          <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex flex-col justify-between hover:border-[#9D2558]/30 transition-all">
+          <div className="p-4 rounded-2xl bg-gradient-to-br from-white/90 via-white/75 to-[#FFF1F5]/60 backdrop-blur-2xl ring-1 ring-inset ring-white/80 border border-white/70 shadow-[0_8px_24px_rgba(24,25,27,0.05)] flex flex-col justify-between hover:border-[#9D2558]/35 hover:shadow-[0_12px_30px_rgba(157,37,88,0.10)] hover:-translate-y-0.5 transition-all duration-300">
             <div className="flex items-center justify-between text-slate-500 mb-1">
               <span className="text-[11px] font-bold uppercase tracking-wider">Annual Run Rate (ARR)</span>
               <TrendingUp className="w-4 h-4 text-emerald-600" />
@@ -427,7 +427,7 @@ export const AnalyticsKPIGrid: React.FC<AnalyticsKPIGridProps> = ({ summary, onD
           </div>
 
           {/* Average Revenue Per User (ARPU) */}
-          <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex flex-col justify-between hover:border-[#9D2558]/30 transition-all">
+          <div className="p-4 rounded-2xl bg-gradient-to-br from-white/90 via-white/75 to-[#FFF1F5]/60 backdrop-blur-2xl ring-1 ring-inset ring-white/80 border border-white/70 shadow-[0_8px_24px_rgba(24,25,27,0.05)] flex flex-col justify-between hover:border-[#9D2558]/35 hover:shadow-[0_12px_30px_rgba(157,37,88,0.10)] hover:-translate-y-0.5 transition-all duration-300">
             <div className="flex items-center justify-between text-slate-500 mb-1">
               <span className="text-[11px] font-bold uppercase tracking-wider">Fleet ARPU</span>
               <Layers className="w-4 h-4 text-blue-600" />
@@ -449,7 +449,7 @@ export const AnalyticsKPIGrid: React.FC<AnalyticsKPIGridProps> = ({ summary, onD
           </div>
 
           {/* 30-Day Renewal Pipeline */}
-          <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex flex-col justify-between hover:border-[#9D2558]/30 transition-all">
+          <div className="p-4 rounded-2xl bg-gradient-to-br from-white/90 via-white/75 to-[#FFF1F5]/60 backdrop-blur-2xl ring-1 ring-inset ring-white/80 border border-white/70 shadow-[0_8px_24px_rgba(24,25,27,0.05)] flex flex-col justify-between hover:border-[#9D2558]/35 hover:shadow-[0_12px_30px_rgba(157,37,88,0.10)] hover:-translate-y-0.5 transition-all duration-300">
             <div className="flex items-center justify-between text-slate-500 mb-1">
               <span className="text-[11px] font-bold uppercase tracking-wider">30-Day Renewals Pipeline</span>
               <Clock className="w-4 h-4 text-indigo-600" />

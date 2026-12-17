@@ -230,6 +230,33 @@ function validateAndNormalizeFeatureList(features: FeatureKey[]): FeatureKey[] {
   return CANONICAL_FEATURE_ORDER.filter((f) => seen.has(f));
 }
 
+function validateSelectableFeatureList(features: FeatureKey[]): FeatureKey[] {
+  const unsupported = features.filter((key) => {
+    const meta = FEATURE_CATALOG_META.find((item) => item.key === key);
+    return !meta || meta.isConfigurable === false || meta.status === 'unavailable' || meta.status === 'partial';
+  });
+  if (unsupported.length) {
+    throw new ValidationError(
+      `Unsupported modules cannot be enabled: ${unsupported.join(', ')}`,
+      undefined,
+      'UNSUPPORTED_PLAN_FEATURE'
+    );
+  }
+  const selected = new Set(features);
+  for (const feature of features) {
+    for (const dependency of FEATURE_DEPENDENCIES_META[feature] ?? []) {
+      if (!selected.has(dependency.requiredFeature)) {
+        throw new ValidationError(
+          `${feature} requires ${dependency.requiredFeature}. ${dependency.reason}`,
+          undefined,
+          'PLAN_FEATURE_DEPENDENCY'
+        );
+      }
+    }
+  }
+  return validateAndNormalizeFeatureList(features);
+}
+
 function validatePlanDraftRules(params: {
   planCode: PlanCode;
   monthlyPricePaisa: bigint;
@@ -566,13 +593,6 @@ export async function createPlan(
   input: CreatePlanInput
 ) {
   const baseCode = derivePlanCode(input.name);
-  const unsupported = input.allowedModules.filter((key) => {
-    const meta = FEATURE_CATALOG_META.find((item) => item.key === key);
-    return !meta || meta.isConfigurable === false || meta.status === 'unavailable' || meta.status === 'partial';
-  });
-  if (unsupported.length) {
-    throw new ValidationError(`Unsupported modules cannot be enabled: ${unsupported.join(', ')}`, undefined, 'UNSUPPORTED_PLAN_FEATURE');
-  }
   const effectiveFrom = input.effectiveFrom ?? todayIsoKarachi();
   parseISODate(effectiveFrom);
   const monthly = toPaisaBigInt(input.monthlyPricePaisa, 'monthlyPricePaisa');
@@ -580,7 +600,7 @@ export async function createPlan(
   const setup = toPaisaBigInt(input.setupFeePaisa, 'setupFeePaisa');
   const extra = toPaisaBigInt(input.extraBranchMonthlyPricePaisa, 'extraBranchMonthlyPricePaisa');
   validatePlanDraftRules({ planCode: baseCode, monthlyPricePaisa: monthly, annualPricePaisa: annual, setupFeePaisa: setup, includedBranches: input.includedBranches, extraBranchMonthlyPricePaisa: extra, maxBranches: input.maxBranches, maxStaff: input.maxStaff, maxDevices: input.maxDevices });
-  const normalizedModules = validateAndNormalizeFeatureList(input.allowedModules);
+  const normalizedModules = validateSelectableFeatureList(input.allowedModules);
   let createdCode = baseCode;
   await prisma.$transaction(async (tx) => {
     // Serialize generated-code allocation across concurrent plan creations.
@@ -684,7 +704,7 @@ export async function updatePlanDraft(
 
   const nextFeatures =
     input.allowedModules !== undefined
-      ? validateAndNormalizeFeatureList(input.allowedModules)
+      ? validateSelectableFeatureList(input.allowedModules)
       : existing.allowedModules;
 
   const nextEffectiveFrom =
@@ -854,7 +874,7 @@ export async function publishPlanDraft(
 
     const nextVersionNumber =
       plan.versions.reduce((max, v) => Math.max(max, v.versionNumber), 0) + 1;
-    const normalizedFeatures = validateAndNormalizeFeatureList(draft.allowedModules);
+    const normalizedFeatures = validateSelectableFeatureList(draft.allowedModules);
 
     const createdVersion = await tx.planVersion.create({
       data: {

@@ -202,7 +202,7 @@ export const ExecutiveDashboard: React.FC = () => {
             <div className="flex items-center gap-2 text-xs text-[#78616C] px-2 self-end sm:self-auto shrink-0">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
               <span>
-                Simulation Clock: <strong className="text-[#18191B] font-semibold">{formatDisplayDate(currentDate)}</strong>
+                As of: <strong className="text-[#18191B] font-semibold">{formatDisplayDate(currentDate)}</strong>
               </span>
               <span className="text-[#A38D98]">·</span>
               <span className="text-[11px] text-[#B82E69] font-medium hidden md:inline">
@@ -263,7 +263,7 @@ export const ExecutiveDashboard: React.FC = () => {
           </div>
 
           {/* 4. SECONDARY FINANCIAL STRIP (Accrual & Balance Sheet Metrics) */}
-          <FinancialSummaryStrip />
+          {/* 4. ROW 2: OPERATIONAL CONSOLE (CHART & SUBSCRIPTION STATUS) */}
 
           {/* 5. ROW 2: OPERATIONAL CONSOLE (CHART & SUBSCRIPTION STATUS) */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 mb-8">

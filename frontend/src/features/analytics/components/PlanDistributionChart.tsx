@@ -15,7 +15,7 @@ export const PlanDistributionChart: React.FC<PlanDistributionChartProps> = ({
   arpuPaisa,
 }) => {
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm flex flex-col justify-between font-sans">
+    <div className="bg-gradient-to-br from-white/90 via-white/75 to-[#FFF1F5]/60 backdrop-blur-2xl ring-1 ring-inset ring-white/80 rounded-2xl border border-white/70 p-5 shadow-[0_8px_24px_rgba(24,25,27,0.05)] transition-all duration-300 flex flex-col justify-between font-sans">
       <div>
         <div className="flex items-center justify-between mb-3">
           <div>

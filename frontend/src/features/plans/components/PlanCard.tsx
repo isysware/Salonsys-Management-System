@@ -58,10 +58,10 @@ export const PlanCard: React.FC<PlanCardProps> = ({
 
   // Gradient accents for cards
   const borderAccent = isPro
-    ? 'border-[#9D2558]/30 hover:border-[#9D2558]/60 shadow-[0_4px_20px_rgba(157,37,88,0.06)]'
+    ? 'border-[#9D2558]/35 hover:border-[#9D2558]/70 shadow-[0_10px_32px_rgba(157,37,88,0.12)] hover:shadow-[0_16px_40px_rgba(157,37,88,0.18)]'
     : isStandard
-    ? 'border-[#B82E69]/30 hover:border-[#B82E69]/60 shadow-[0_4px_20px_rgba(184,46,105,0.06)]'
-    : 'border-slate-200/80 hover:border-slate-300 shadow-sm';
+    ? 'border-[#B82E69]/35 hover:border-[#B82E69]/70 shadow-[0_10px_32px_rgba(184,46,105,0.10)] hover:shadow-[0_16px_40px_rgba(184,46,105,0.16)]'
+    : 'border-white/70 hover:border-[#9D2558]/35 shadow-[0_8px_28px_rgba(24,25,27,0.06)] hover:shadow-[0_14px_36px_rgba(157,37,88,0.10)]';
 
   const badgeTheme = isPro
     ? 'bg-[#550C2C]/10 text-[#550C2C] border-[#550C2C]/20'
@@ -75,7 +75,7 @@ export const PlanCard: React.FC<PlanCardProps> = ({
 
   return (
     <div
-      className={`rounded-2xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border ${borderAccent} p-6 flex flex-col justify-between transition-all duration-200 relative group`}
+      className={`rounded-2xl bg-gradient-to-br from-white/90 via-white/75 to-[#FFF1F5]/65 dark:from-slate-900/85 dark:via-slate-900/75 dark:to-slate-900/65 backdrop-blur-2xl ring-1 ring-inset ring-white/80 dark:ring-white/10 border ${borderAccent} p-6 flex flex-col justify-between transition-all duration-300 hover:-translate-y-0.5 relative group overflow-hidden`}
     >
       {/* Top Banner Tag if draft or archived */}
       {hasDraft && (

@@ -5,6 +5,8 @@ import { ConflictError, NotFoundError } from '../../lib/errors.js';
 import type { AuthenticatedActorContext } from '../../types/express.js';
 import { recordAuditEvent, type PrismaTx } from '../audit/audit.service.js';
 import { INTEGRATION_CONTRACT_VERSION } from './delivery.service.js';
+import { assertIntegrationBoundary } from './integrationSafety.js';
+import { assertConnectedDatabase } from '../../config/databaseTarget.js';
 
 function canonicalJson(value: unknown): string {
   if (value === null || typeof value !== 'object') {
@@ -195,6 +197,14 @@ export async function getTenantIntegrationDetails(prisma: PrismaClient, tenantId
 
 export async function requestOwnerActivation(prisma: PrismaClient, actor: AuthenticatedActorContext, tenantId: string) {
   const env = getEnv();
+  assertIntegrationBoundary({
+    environment: env.INTEGRATION_ENVIRONMENT,
+    expectedDatabase: env.INTEGRATION_EXPECTED_DATABASE,
+    databaseUrl: env.DATABASE_URL,
+    destinationUrl: env.OPERATIONAL_INTEGRATION_URL,
+    allowedDestinationUrl: env.INTEGRATION_ALLOWED_DESTINATION_URL,
+  });
+  await assertConnectedDatabase(prisma, env.INTEGRATION_EXPECTED_DATABASE!);
   if (!env.OPERATIONAL_INTEGRATION_ENABLED || !env.OPERATIONAL_INTEGRATION_URL || !env.OPERATIONAL_INTEGRATION_TOKEN) throw new ConflictError('Operational integration is not enabled or configured.', undefined, 'INTEGRATION_UNAVAILABLE');
   const mapping = await prisma.externalAppTenantMapping.findUnique({ where: { tenantId } });
   if (!mapping || mapping.syncStatus !== 'SYNCED' || !mapping.externalTenantId || !mapping.externalOwnerUserId) throw new ConflictError('Salon is not fully provisioned in the operational system.', { syncStatus: mapping?.syncStatus ?? 'MISSING' }, 'OPERATIONAL_NOT_SYNCED');

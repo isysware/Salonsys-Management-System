@@ -108,8 +108,8 @@ export const SalonOnboardingWizard: React.FC = () => {
   const taxPolicy = selectTaxAndDiscountPolicy(state);
   const idempotencyKeyRef = React.useRef<string>(crypto.randomUUID());
   useEffect(() => {
-    void plansApi.list().catch(() => {});
-    void tenantsApi.list().catch(() => {});
+    void plansApi.list().catch(() => { });
+    void tenantsApi.list().catch(() => { });
   }, []);
   const currentDate = state.simulationSettings?.currentDate || '2026-11-02';
 
@@ -298,7 +298,7 @@ export const SalonOnboardingWizard: React.FC = () => {
 
     try {
       const extraBranchesCount = Math.max(0, branches.length - effectivePlanVersion.includedBranches);
-      
+
       const customProrationEnd =
         commercial.billingAnchor === 'CUSTOM_FIRST_PERIOD' ? commercial.customPeriodEnd : undefined;
 
@@ -503,7 +503,8 @@ export const SalonOnboardingWizard: React.FC = () => {
       if (source.initialPayment) {
         const p = source.initialPayment.payment;
         try {
-          const posted = await paymentsApi.record({ tenantId: result.tenant.id, accountId: p.accountId,
+          const posted = await paymentsApi.record({
+            tenantId: result.tenant.id, accountId: p.accountId,
             amountPaisa: p.amountPaisa, paymentDate: p.paymentDate, method: p.method, referenceNumber: p.referenceNumber,
             status: p.status, isAdvanceDeposit: p.isAdvanceDeposit,
             allocations: p.status === 'CLEARED' ? [{ invoiceId: result.initialInvoice.id, amountPaisa: Math.min(p.amountPaisa, result.initialInvoice.outstandingPaisa) }] : undefined,
@@ -628,7 +629,7 @@ export const SalonOnboardingWizard: React.FC = () => {
       </div>
 
       {/* 6-Step Stepper Header */}
-      <div className="p-4 rounded-2xl bg-white/75 backdrop-blur-2xl backdrop-saturate-150 border border-white/90 shadow-2xs">
+      <div className="p-4 rounded-2xl bg-gradient-to-br from-white/90 via-white/75 to-[#FFF1F5]/65 backdrop-blur-2xl ring-1 ring-inset ring-white/80 shadow-[0_10px_32px_rgba(157,37,88,0.08)] border border-white/90 shadow-2xs">
         <div className="grid grid-cols-2 md:grid-cols-6 gap-2">
           {STEP_DEFINITIONS.map((def) => {
             const isCompleted = def.step < currentStep;
@@ -640,36 +641,33 @@ export const SalonOnboardingWizard: React.FC = () => {
                 type="button"
                 onClick={() => handleStepClick(def.step)}
                 disabled={def.step > currentStep + 1}
-                className={`flex flex-col p-2.5 rounded-xl text-left transition-all ${
-                  isCurrent
-                    ? 'bg-linear-to-r from-[#9D2558]/10 to-[#851C47]/5 border-2 border-[#9D2558] shadow-xs'
-                    : isCompleted
+                className={`flex flex-col p-2.5 rounded-xl text-left transition-all ${isCurrent
+                  ? 'bg-linear-to-r from-[#9D2558]/10 to-[#851C47]/5 border-2 border-[#9D2558] shadow-xs'
+                  : isCompleted
                     ? 'bg-emerald-50/50 border border-emerald-200/60 hover:bg-emerald-50 cursor-pointer'
                     : 'bg-slate-50/50 border border-slate-200/50 opacity-60 cursor-not-allowed'
-                }`}
+                  }`}
               >
                 <div className="flex items-center justify-between mb-1">
                   <span
-                    className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold ${
-                      isCurrent
-                        ? 'bg-[#9D2558] text-white'
-                        : isCompleted
+                    className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold ${isCurrent
+                      ? 'bg-[#9D2558] text-white'
+                      : isCompleted
                         ? 'bg-emerald-600 text-white'
                         : 'bg-slate-200 text-slate-600'
-                    }`}
+                      }`}
                   >
                     {isCompleted ? <Check className="w-3 h-3" /> : def.step}
                   </span>
                   <span className="text-[10px] font-mono text-slate-400">Step {def.step}/6</span>
                 </div>
                 <span
-                  className={`text-xs font-bold leading-tight ${
-                    isCurrent
-                      ? 'text-[#9D2558]'
-                      : isCompleted
+                  className={`text-xs font-bold leading-tight ${isCurrent
+                    ? 'text-[#9D2558]'
+                    : isCompleted
                       ? 'text-emerald-900'
                       : 'text-slate-600'
-                  }`}
+                    }`}
                 >
                   {def.title}
                 </span>
@@ -686,7 +684,7 @@ export const SalonOnboardingWizard: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Step Form Container */}
         <div className="lg:col-span-8 space-y-6">
-          <div className="p-6 rounded-2xl bg-white/75 backdrop-blur-2xl backdrop-saturate-150 border border-white/90 shadow-2xs space-y-6">
+          <div className="p-6 rounded-2xl bg-gradient-to-br from-white/90 via-white/75 to-[#FFF1F5]/65 backdrop-blur-2xl ring-1 ring-inset ring-white/80 shadow-[0_10px_32px_rgba(157,37,88,0.08)] border border-white/90 shadow-2xs space-y-6">
             {/* STEP 1: BUSINESS DETAILS */}
             {currentStep === 1 && (
               <div className="space-y-5">
@@ -713,9 +711,8 @@ export const SalonOnboardingWizard: React.FC = () => {
                       value={business.name}
                       onChange={(e) => handleNameChange(e.target.value)}
                       placeholder="e.g. Elegance Beauty Studio & Spa"
-                      className={`w-full px-3.5 py-2.5 rounded-xl bg-slate-50/80 border text-sm text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#9D2558]/30 ${
-                        errors.name ? 'border-rose-400 bg-rose-50/30' : 'border-slate-200 focus:border-[#9D2558]'
-                      }`}
+                      className={`w-full px-3.5 py-2.5 rounded-xl bg-slate-50/80 border text-sm text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#9D2558]/30 ${errors.name ? 'border-rose-400 bg-rose-50/30' : 'border-slate-200 focus:border-[#9D2558]'
+                        }`}
                     />
                     {errors.name && <p className="text-xs text-rose-600 mt-1">{errors.name}</p>}
                   </div>
@@ -738,9 +735,8 @@ export const SalonOnboardingWizard: React.FC = () => {
                         value={business.slug}
                         onChange={(e) => handleSlugChange(e.target.value)}
                         placeholder="elegance-beauty-studio"
-                        className={`w-full pl-26 pr-10 py-2.5 rounded-xl bg-slate-50/80 border font-mono text-sm text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#9D2558]/30 ${
-                          errors.slug ? 'border-rose-400 bg-rose-50/30' : 'border-slate-200 focus:border-[#9D2558]'
-                        }`}
+                        className={`w-full pl-26 pr-10 py-2.5 rounded-xl bg-slate-50/80 border font-mono text-sm text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#9D2558]/30 ${errors.slug ? 'border-rose-400 bg-rose-50/30' : 'border-slate-200 focus:border-[#9D2558]'
+                          }`}
                       />
                       {business.slug && (
                         <div className="absolute inset-y-0 right-0 pr-3.5 flex items-center pointer-events-none">
@@ -779,9 +775,8 @@ export const SalonOnboardingWizard: React.FC = () => {
                             if (errors.phone) setErrors({ ...errors, phone: '' });
                           }}
                           placeholder="+92 300 1234567"
-                          className={`w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-slate-50/80 border text-sm text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#9D2558]/30 ${
-                            errors.phone ? 'border-rose-400' : 'border-slate-200 focus:border-[#9D2558]'
-                          }`}
+                          className={`w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-slate-50/80 border text-sm text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#9D2558]/30 ${errors.phone ? 'border-rose-400' : 'border-slate-200 focus:border-[#9D2558]'
+                            }`}
                         />
                       </div>
                       {errors.phone && <p className="text-xs text-rose-600 mt-1">{errors.phone}</p>}
@@ -801,9 +796,8 @@ export const SalonOnboardingWizard: React.FC = () => {
                             if (errors.email) setErrors({ ...errors, email: '' });
                           }}
                           placeholder="info@elegancestudio.pk"
-                          className={`w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-slate-50/80 border text-sm text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#9D2558]/30 ${
-                            errors.email ? 'border-rose-400' : 'border-slate-200 focus:border-[#9D2558]'
-                          }`}
+                          className={`w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-slate-50/80 border text-sm text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#9D2558]/30 ${errors.email ? 'border-rose-400' : 'border-slate-200 focus:border-[#9D2558]'
+                            }`}
                         />
                       </div>
                       {errors.email && <p className="text-xs text-rose-600 mt-1">{errors.email}</p>}
@@ -904,11 +898,10 @@ export const SalonOnboardingWizard: React.FC = () => {
                   {branches.map((branch, index) => (
                     <div
                       key={branch.id}
-                      className={`p-4 rounded-xl border ${
-                        branch.isPrimary
-                          ? 'bg-linear-to-r from-white via-slate-50/50 to-white border-[#9D2558]/30 shadow-2xs'
-                          : 'bg-slate-50/40 border-slate-200'
-                      } space-y-3`}
+                      className={`p-4 rounded-xl border ${branch.isPrimary
+                        ? 'bg-linear-to-r from-white via-slate-50/50 to-white border-[#9D2558]/30 shadow-2xs'
+                        : 'bg-slate-50/40 border-slate-200'
+                        } space-y-3`}
                     >
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
@@ -1043,9 +1036,8 @@ export const SalonOnboardingWizard: React.FC = () => {
                         if (errors.name) setErrors({ ...errors, name: '' });
                       }}
                       placeholder="e.g. Saima Tariq"
-                      className={`w-full px-3.5 py-2.5 rounded-xl bg-slate-50/80 border text-sm text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#9D2558]/30 ${
-                        errors.name ? 'border-rose-400' : 'border-slate-200 focus:border-[#9D2558]'
-                      }`}
+                      className={`w-full px-3.5 py-2.5 rounded-xl bg-slate-50/80 border text-sm text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#9D2558]/30 ${errors.name ? 'border-rose-400' : 'border-slate-200 focus:border-[#9D2558]'
+                        }`}
                     />
                     {errors.name && <p className="text-xs text-rose-600 mt-1">{errors.name}</p>}
                   </div>
@@ -1064,9 +1056,8 @@ export const SalonOnboardingWizard: React.FC = () => {
                           if (errors.email) setErrors({ ...errors, email: '' });
                         }}
                         placeholder="saima@elegancestudio.pk"
-                        className={`w-full px-3.5 py-2.5 rounded-xl bg-slate-50/80 border text-sm text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#9D2558]/30 ${
-                          errors.email ? 'border-rose-400' : 'border-slate-200 focus:border-[#9D2558]'
-                        }`}
+                        className={`w-full px-3.5 py-2.5 rounded-xl bg-slate-50/80 border text-sm text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#9D2558]/30 ${errors.email ? 'border-rose-400' : 'border-slate-200 focus:border-[#9D2558]'
+                          }`}
                       />
                       {errors.email && <p className="text-xs text-rose-600 mt-1">{errors.email}</p>}
                     </div>
@@ -1083,9 +1074,8 @@ export const SalonOnboardingWizard: React.FC = () => {
                           if (errors.phone) setErrors({ ...errors, phone: '' });
                         }}
                         placeholder="+92 321 9876543"
-                        className={`w-full px-3.5 py-2.5 rounded-xl bg-slate-50/80 border text-sm text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#9D2558]/30 ${
-                          errors.phone ? 'border-rose-400' : 'border-slate-200 focus:border-[#9D2558]'
-                        }`}
+                        className={`w-full px-3.5 py-2.5 rounded-xl bg-slate-50/80 border text-sm text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#9D2558]/30 ${errors.phone ? 'border-rose-400' : 'border-slate-200 focus:border-[#9D2558]'
+                          }`}
                       />
                       {errors.phone && <p className="text-xs text-rose-600 mt-1">{errors.phone}</p>}
                     </div>
@@ -1157,11 +1147,10 @@ export const SalonOnboardingWizard: React.FC = () => {
                       <div
                         key={plan.id}
                         onClick={() => handleSelectPlan(plan.code)}
-                        className={`p-4 rounded-2xl border transition-all cursor-pointer relative ${
-                          isSelected
-                            ? 'bg-linear-to-b from-[#9D2558]/5 to-white border-2 border-[#9D2558] shadow-sm'
-                            : 'bg-white/70 border-slate-200 hover:border-slate-300 hover:bg-slate-50/40'
-                        }`}
+                        className={`p-4 rounded-2xl border transition-all cursor-pointer relative ${isSelected
+                          ? 'bg-linear-to-b from-[#9D2558]/5 to-white border-2 border-[#9D2558] shadow-sm'
+                          : 'bg-white/70 border-slate-200 hover:border-slate-300 hover:bg-slate-50/40'
+                          }`}
                       >
                         {isSelected && (
                           <div className="absolute top-3 right-3 w-5 h-5 rounded-full bg-[#9D2558] text-white flex items-center justify-center">
@@ -1171,13 +1160,12 @@ export const SalonOnboardingWizard: React.FC = () => {
 
                         <div className="flex items-center gap-2 mb-2">
                           <span
-                            className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${
-                              isPro
-                                ? 'bg-[#9D2558]/10 text-[#9D2558]'
-                                : isBasic
+                            className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${isPro
+                              ? 'bg-[#9D2558]/10 text-[#9D2558]'
+                              : isBasic
                                 ? 'bg-slate-100 text-slate-700'
                                 : 'bg-purple-100 text-purple-800'
-                            }`}
+                              }`}
                           >
                             {plan.name}
                           </span>
@@ -1223,22 +1211,20 @@ export const SalonOnboardingWizard: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => setCommercial({ ...commercial, billingCycle: 'MONTHLY' })}
-                        className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
-                          commercial.billingCycle === 'MONTHLY'
-                            ? 'bg-[#9D2558] text-white border-[#9D2558] shadow-xs'
-                            : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                        }`}
+                        className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all cursor-pointer ${commercial.billingCycle === 'MONTHLY'
+                          ? 'bg-[#9D2558] text-white border-[#9D2558] shadow-xs'
+                          : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                          }`}
                       >
                         Monthly Billing
                       </button>
                       <button
                         type="button"
                         onClick={() => setCommercial({ ...commercial, billingCycle: 'ANNUAL' })}
-                        className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
-                          commercial.billingCycle === 'ANNUAL'
-                            ? 'bg-[#9D2558] text-white border-[#9D2558] shadow-xs'
-                            : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                        }`}
+                        className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all cursor-pointer ${commercial.billingCycle === 'ANNUAL'
+                          ? 'bg-[#9D2558] text-white border-[#9D2558] shadow-xs'
+                          : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                          }`}
                       >
                         Annual (12 Months)
                       </button>
@@ -1326,15 +1312,14 @@ export const SalonOnboardingWizard: React.FC = () => {
                         commercial.negotiatedMonthlyPricePaisa !== undefined ||
                         commercial.setupDiscountPaisa ||
                         commercial.subscriptionDiscountPaisa) && (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#9D2558]/10 text-[#9D2558]">
-                          Overrides Active
-                        </span>
-                      )}
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#9D2558]/10 text-[#9D2558]">
+                            Overrides Active
+                          </span>
+                        )}
                     </div>
                     <ChevronRight
-                      className={`w-4 h-4 text-slate-400 transition-transform ${
-                        showOverrideAccordion ? 'rotate-90' : ''
-                      }`}
+                      className={`w-4 h-4 text-slate-400 transition-transform ${showOverrideAccordion ? 'rotate-90' : ''
+                        }`}
                     />
                   </button>
 
@@ -1499,7 +1484,7 @@ export const SalonOnboardingWizard: React.FC = () => {
                 </div>
 
                 {firstInvoiceBreakdown ? (
-                  <div className="p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs space-y-4">
+                  <div className="p-5 rounded-2xl bg-gradient-to-br from-white/90 via-white/75 to-[#FFF1F5]/60 backdrop-blur-2xl ring-1 ring-inset ring-white/80 border border-white/70 shadow-[0_8px_24px_rgba(24,25,27,0.05)] space-y-4">
                     {/* Invoice Header */}
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
                       <div>
@@ -1641,7 +1626,7 @@ export const SalonOnboardingWizard: React.FC = () => {
                     {/* Summary Specification Grid */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                       {/* 1. Salon Identity */}
-                      <div className="p-4 rounded-2xl bg-white/80 border border-slate-200/80 space-y-2">
+                      <div className="p-4 rounded-2xl bg-gradient-to-br from-white/90 via-white/75 to-[#FFF1F5]/60 backdrop-blur-2xl ring-1 ring-inset ring-white/80 border border-white/70 shadow-[0_6px_18px_rgba(24,25,27,0.04)] space-y-2">
                         <div className="flex items-center gap-2 text-slate-400">
                           <Store className="w-4 h-4 text-[#9D2558]" />
                           <span className="text-[10px] font-bold uppercase tracking-wider">Salon Entity</span>
@@ -1655,7 +1640,7 @@ export const SalonOnboardingWizard: React.FC = () => {
                       </div>
 
                       {/* 2. Contract Plan */}
-                      <div className="p-4 rounded-2xl bg-white/80 border border-slate-200/80 space-y-2">
+                      <div className="p-4 rounded-2xl bg-gradient-to-br from-white/90 via-white/75 to-[#FFF1F5]/60 backdrop-blur-2xl ring-1 ring-inset ring-white/80 border border-white/70 shadow-[0_6px_18px_rgba(24,25,27,0.04)] space-y-2">
                         <div className="flex items-center gap-2 text-slate-400">
                           <ShieldCheck className="w-4 h-4 text-[#9D2558]" />
                           <span className="text-[10px] font-bold uppercase tracking-wider">SaaS Agreement</span>
@@ -1675,7 +1660,7 @@ export const SalonOnboardingWizard: React.FC = () => {
                       </div>
 
                       {/* 3. First Invoice */}
-                      <div className="p-4 rounded-2xl bg-white/80 border border-slate-200/80 space-y-2">
+                      <div className="p-4 rounded-2xl bg-gradient-to-br from-white/90 via-white/75 to-[#FFF1F5]/60 backdrop-blur-2xl ring-1 ring-inset ring-white/80 border border-white/70 shadow-[0_6px_18px_rgba(24,25,27,0.04)] space-y-2">
                         <div className="flex items-center gap-2 text-slate-400">
                           <Receipt className="w-4 h-4 text-[#9D2558]" />
                           <span className="text-[10px] font-bold uppercase tracking-wider">First Invoice</span>
@@ -1695,7 +1680,7 @@ export const SalonOnboardingWizard: React.FC = () => {
                       </div>
 
                       {/* 4. Payment Execution */}
-                      <div className="p-4 rounded-2xl bg-white/80 border border-slate-200/80 space-y-2 sm:col-span-2">
+                      <div className="p-4 rounded-2xl bg-gradient-to-br from-white/90 via-white/75 to-[#FFF1F5]/60 backdrop-blur-2xl ring-1 ring-inset ring-white/80 border border-white/70 shadow-[0_6px_18px_rgba(24,25,27,0.04)] space-y-2 sm:col-span-2">
                         <div className="flex items-center gap-2 text-slate-400">
                           <CreditCard className="w-4 h-4 text-[#9D2558]" />
                           <span className="text-[10px] font-bold uppercase tracking-wider">Initial Payment & Settlement</span>
@@ -1733,7 +1718,7 @@ export const SalonOnboardingWizard: React.FC = () => {
                       </div>
 
                       {/* 5. Proposed Owner Login */}
-                      <div className="p-4 rounded-2xl bg-white/80 border border-slate-200/80 space-y-2">
+                      <div className="p-4 rounded-2xl bg-gradient-to-br from-white/90 via-white/75 to-[#FFF1F5]/60 backdrop-blur-2xl ring-1 ring-inset ring-white/80 border border-white/70 shadow-[0_6px_18px_rgba(24,25,27,0.04)] space-y-2">
                         <div className="flex items-center gap-2 text-slate-400">
                           <User className="w-4 h-4 text-[#9D2558]" />
                           <span className="text-[10px] font-bold uppercase tracking-wider">Proposed Admin Account</span>
@@ -1806,7 +1791,7 @@ export const SalonOnboardingWizard: React.FC = () => {
                     )}
 
                     {/* 1. Contract Summary Review Card */}
-                    <div className="p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs space-y-4 text-xs">
+                    <div className="p-5 rounded-2xl bg-gradient-to-br from-white/90 via-white/75 to-[#FFF1F5]/60 backdrop-blur-2xl ring-1 ring-inset ring-white/80 border border-white/70 shadow-[0_8px_24px_rgba(24,25,27,0.05)] space-y-4 text-xs">
                       <div className="flex items-center justify-between pb-2 border-b border-slate-100">
                         <span className="font-bold text-slate-900 text-sm">Contract Terms & First Invoice Review</span>
                         <button
@@ -1873,18 +1858,16 @@ export const SalonOnboardingWizard: React.FC = () => {
                               setCustomPaymentAmount((firstInvoiceBreakdown.grandTotalPaisa / 100).toString());
                             }
                           }}
-                          className={`p-4 rounded-2xl border-2 transition-all cursor-pointer ${
-                            paymentMode === 'CLEARED_FULL'
-                              ? 'border-[#9D2558] bg-[#9D2558]/5 shadow-sm'
-                              : 'border-slate-200 bg-white hover:border-slate-300'
-                          }`}
+                          className={`p-4 rounded-2xl border-2 transition-all cursor-pointer ${paymentMode === 'CLEARED_FULL'
+                            ? 'border-[#9D2558] bg-[#9D2558]/5 shadow-sm'
+                            : 'border-slate-200 bg-white hover:border-slate-300'
+                            }`}
                         >
                           <div className="flex items-start gap-3">
-                            <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
-                              paymentMode === 'CLEARED_FULL'
-                                ? 'bg-[#9D2558] text-white'
-                                : 'bg-slate-100 text-slate-600'
-                            }`}>
+                            <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${paymentMode === 'CLEARED_FULL'
+                              ? 'bg-[#9D2558] text-white'
+                              : 'bg-slate-100 text-slate-600'
+                              }`}>
                               <CheckCircle2 className="w-4 h-4" />
                             </div>
                             <div className="space-y-0.5">
@@ -1901,18 +1884,16 @@ export const SalonOnboardingWizard: React.FC = () => {
                         {/* Option C: Partial Cleared Payment */}
                         <div
                           onClick={() => setPaymentMode('CLEARED_PARTIAL')}
-                          className={`p-4 rounded-2xl border-2 transition-all cursor-pointer ${
-                            paymentMode === 'CLEARED_PARTIAL'
-                              ? 'border-[#9D2558] bg-[#9D2558]/5 shadow-sm'
-                              : 'border-slate-200 bg-white hover:border-slate-300'
-                          }`}
+                          className={`p-4 rounded-2xl border-2 transition-all cursor-pointer ${paymentMode === 'CLEARED_PARTIAL'
+                            ? 'border-[#9D2558] bg-[#9D2558]/5 shadow-sm'
+                            : 'border-slate-200 bg-white hover:border-slate-300'
+                            }`}
                         >
                           <div className="flex items-start gap-3">
-                            <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
-                              paymentMode === 'CLEARED_PARTIAL'
-                                ? 'bg-[#9D2558] text-white'
-                                : 'bg-slate-100 text-slate-600'
-                            }`}>
+                            <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${paymentMode === 'CLEARED_PARTIAL'
+                              ? 'bg-[#9D2558] text-white'
+                              : 'bg-slate-100 text-slate-600'
+                              }`}>
                               <DollarSign className="w-4 h-4" />
                             </div>
                             <div className="space-y-0.5">
@@ -1929,18 +1910,16 @@ export const SalonOnboardingWizard: React.FC = () => {
                         {/* Option D: Pending Clearance */}
                         <div
                           onClick={() => setPaymentMode('PENDING_CLEARANCE')}
-                          className={`p-4 rounded-2xl border-2 transition-all cursor-pointer ${
-                            paymentMode === 'PENDING_CLEARANCE'
-                              ? 'border-amber-600 bg-amber-50/50 shadow-sm'
-                              : 'border-slate-200 bg-white hover:border-slate-300'
-                          }`}
+                          className={`p-4 rounded-2xl border-2 transition-all cursor-pointer ${paymentMode === 'PENDING_CLEARANCE'
+                            ? 'border-amber-600 bg-amber-50/50 shadow-sm'
+                            : 'border-slate-200 bg-white hover:border-slate-300'
+                            }`}
                         >
                           <div className="flex items-start gap-3">
-                            <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
-                              paymentMode === 'PENDING_CLEARANCE'
-                                ? 'bg-amber-600 text-white'
-                                : 'bg-slate-100 text-slate-600'
-                            }`}>
+                            <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${paymentMode === 'PENDING_CLEARANCE'
+                              ? 'bg-amber-600 text-white'
+                              : 'bg-slate-100 text-slate-600'
+                              }`}>
                               <Clock className="w-4 h-4" />
                             </div>
                             <div className="space-y-0.5">
@@ -1957,18 +1936,16 @@ export const SalonOnboardingWizard: React.FC = () => {
                         {/* Option A: Issue Unpaid */}
                         <div
                           onClick={() => setPaymentMode('UNPAID')}
-                          className={`p-4 rounded-2xl border-2 transition-all cursor-pointer ${
-                            paymentMode === 'UNPAID'
-                              ? 'border-slate-800 bg-slate-50 shadow-sm'
-                              : 'border-slate-200 bg-white hover:border-slate-300'
-                          }`}
+                          className={`p-4 rounded-2xl border-2 transition-all cursor-pointer ${paymentMode === 'UNPAID'
+                            ? 'border-slate-800 bg-slate-50 shadow-sm'
+                            : 'border-slate-200 bg-white hover:border-slate-300'
+                            }`}
                         >
                           <div className="flex items-start gap-3">
-                            <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
-                              paymentMode === 'UNPAID'
-                                ? 'bg-slate-800 text-white'
-                                : 'bg-slate-100 text-slate-600'
-                            }`}>
+                            <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${paymentMode === 'UNPAID'
+                              ? 'bg-slate-800 text-white'
+                              : 'bg-slate-100 text-slate-600'
+                              }`}>
                               <FileText className="w-4 h-4" />
                             </div>
                             <div className="space-y-0.5">
@@ -1986,7 +1963,7 @@ export const SalonOnboardingWizard: React.FC = () => {
 
                     {/* 3. Detailed Payment Inputs when payment is selected */}
                     {paymentMode !== 'UNPAID' && (
-                      <div className="p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs space-y-4">
+                      <div className="p-5 rounded-2xl bg-gradient-to-br from-white/90 via-white/75 to-[#FFF1F5]/60 backdrop-blur-2xl ring-1 ring-inset ring-white/80 border border-white/70 shadow-[0_8px_24px_rgba(24,25,27,0.05)] space-y-4">
                         <h3 className="font-bold text-slate-900 text-xs uppercase tracking-wider flex items-center gap-2">
                           <CreditCard className="w-4 h-4 text-[#9D2558]" />
                           <span>Payment Transaction & Receiving Account</span>
@@ -2261,7 +2238,7 @@ export const SalonOnboardingWizard: React.FC = () => {
 
         {/* Live Draft Summary Sidebar (Col 4) */}
         <div className="lg:col-span-4 space-y-4">
-          <div className="p-5 rounded-2xl bg-white/75 backdrop-blur-2xl backdrop-saturate-150 border border-white/90 shadow-2xs space-y-4">
+          <div className="p-5 rounded-2xl bg-gradient-to-br from-white/90 via-white/75 to-[#FFF1F5]/65 backdrop-blur-2xl ring-1 ring-inset ring-white/80 shadow-[0_10px_32px_rgba(157,37,88,0.08)] border border-white/90 shadow-2xs space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <span className="text-xs font-bold text-slate-900">Draft Contract Summary</span>
               <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">
