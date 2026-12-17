@@ -99,9 +99,10 @@ export async function deliverOutboxEvent(
 
   const accepted = responseSummary as DeliveryResponse;
   await prisma.$transaction(async (tx) => {
+    const deliveredAt = new Date();
     await tx.transactionalOutboxEvent.update({
       where: { id: event.id },
-      data: { status: 'DELIVERED', deliveredAt: new Date(), nextRetryAt: null, lastError: null },
+      data: { status: 'DELIVERED', deliveredAt, nextRetryAt: null, lastError: null },
     });
     if (accepted.externalTenantId) {
       await tx.externalAppTenantMapping.updateMany({
@@ -115,6 +116,15 @@ export async function deliverOutboxEvent(
           lastSyncError: null,
           ...(accepted.syncVersion ? { entitlementVersion: accepted.syncVersion } : {}),
         },
+      });
+    }
+    // Only an accepted tenant.provisioned acknowledgement completes onboarding.
+    // The conditional update keeps duplicate delivery idempotent and preserves
+    // the original provisionedAt timestamp.
+    if (event.eventType === 'tenant.provisioned' && event.aggregateType === 'Tenant') {
+      await tx.tenantOnboardingState.updateMany({
+        where: { tenantId: event.aggregateId, provisioningStatus: { not: 'PROVISIONED' } },
+        data: { provisioningStatus: 'PROVISIONED', provisionedAt: deliveredAt, failureReason: null },
       });
     }
   });

@@ -43,6 +43,7 @@ export function sanitizeUserDto(
   user: Pick<
     PortalUser,
     | 'id'
+    | 'publicId'
     | 'name'
     | 'email'
     | 'username'
@@ -64,6 +65,7 @@ export function sanitizeUserDto(
 ) {
   return {
     id: user.id,
+    publicId: user.publicId,
     name: user.name,
     email: user.email,
     username: user.username,

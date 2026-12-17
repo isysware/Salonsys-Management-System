@@ -441,6 +441,7 @@ model RolePermission {
 
 model PortalUser {
   id           String     @id @default(uuid()) @db.Uuid
+  publicId     Int        @default(dbgenerated("nextval('portal_users_public_id_seq'::regclass)")) @unique @db.Integer
   name         String     @db.VarChar(128)
   email        String     @unique @db.VarChar(255)
   username     String     @unique @db.VarChar(64)
@@ -707,6 +708,7 @@ model PlatformNotification {
 
 model Plan {
   id               String   @id @default(uuid()) @db.Uuid
+  publicId         Int      @default(dbgenerated("nextval('plans_public_id_seq'::regclass)")) @unique @db.Integer
   code             String   @db.VarChar(40) @unique
   name             String   @db.VarChar(80)
   description      String   @db.Text
@@ -726,6 +728,7 @@ model Plan {
 
 model PlanVersion {
   id                           String    @id @default(uuid()) @db.Uuid
+  publicId                     Int       @default(dbgenerated("nextval('plan_versions_public_id_seq'::regclass)")) @unique @db.Integer
   planId                       String    @db.Uuid
   planCode                     String    @db.VarChar(40)
   versionNumber                Int
@@ -842,6 +845,7 @@ model PlanPublicationLog {
 
 model Tenant {
   id                    String       @id @default(uuid()) @db.Uuid
+  publicId              Int          @default(dbgenerated("nextval('tenants_public_id_seq'::regclass)")) @unique @db.Integer
   name                  String       @db.VarChar(160)
   slug                  String       @unique @db.VarChar(80)
   status                TenantStatus @default(TRIAL)
@@ -936,6 +940,7 @@ model TenantBranch {
 
 model TenantOnboardingState {
   id                 String                       @id @default(uuid()) @db.Uuid
+  publicId           Int                          @default(dbgenerated("nextval('tenant_onboarding_states_public_id_seq'::regclass)")) @unique @db.Integer
   tenantId           String?                      @unique @db.Uuid
   provisioningStatus OnboardingProvisioningStatus @default(PENDING_PROVISIONING)
   currentStage       Int                          @default(1)
@@ -998,6 +1003,7 @@ model ExternalAppTenantMapping {
 
 model Subscription {
   id                   String             @id @default(uuid()) @db.Uuid
+  publicId             Int                @default(dbgenerated("nextval('subscriptions_public_id_seq'::regclass)")) @unique @db.Integer
   tenantId             String             @db.Uuid
   planCode             String   @db.VarChar(40)
   planVersionId        String             @db.Uuid
@@ -1177,6 +1183,7 @@ model SubscriptionLifecycleHistory {
 
 model Invoice {
   id                       String         @id @default(uuid()) @db.Uuid
+  publicId                 Int            @default(dbgenerated("nextval('invoices_public_id_seq'::regclass)")) @unique @db.Integer
   invoiceNumber            String         @unique @db.VarChar(48)
   tenantId                 String         @db.Uuid
   subscriptionId           String?        @db.Uuid
@@ -1296,6 +1303,7 @@ model InvoiceAllocation {
 
 model CreditNote {
   id               String                   @id @default(uuid()) @db.Uuid
+  publicId         Int                      @default(dbgenerated("nextval('credit_notes_public_id_seq'::regclass)")) @unique @db.Integer
   creditNoteNumber String                   @unique @db.VarChar(48)
   invoiceId        String                   @db.Uuid
   tenantId         String                   @db.Uuid
@@ -1366,6 +1374,7 @@ model BillingBatchRun {
 
 model Payment {
   id                  String        @id @default(uuid()) @db.Uuid
+  publicId            Int           @default(dbgenerated("nextval('payments_public_id_seq'::regclass)")) @unique @db.Integer
   receiptNumber       String        @unique @db.VarChar(48)
   tenantId            String        @db.Uuid
   accountId           String        @db.Uuid
@@ -1404,6 +1413,7 @@ model Payment {
 
 model PaymentProof {
   id                String             @id @default(uuid()) @db.Uuid
+  publicId          Int                @default(dbgenerated("nextval('payment_proofs_public_id_seq'::regclass)")) @unique @db.Integer
   tenantId          String             @db.Uuid
   claimedAmountPaisa BigInt            @db.BigInt
   bankName          String             @db.VarChar(120)
@@ -1441,6 +1451,7 @@ model PaymentProof {
 
 model CustomerAdvanceAccount {
   id                    String   @id @default(uuid()) @db.Uuid
+  publicId              Int      @default(dbgenerated("nextval('customer_advance_accounts_public_id_seq'::regclass)")) @unique @db.Integer
   tenantId              String   @unique @db.Uuid
   unappliedBalancePaisa BigInt   @default(0) @db.BigInt
   version               Int      @default(1)
@@ -1455,6 +1466,7 @@ model CustomerAdvanceAccount {
 
 model CustomerAdvanceEntry {
   id                String           @id @default(uuid()) @db.Uuid
+  publicId          Int              @default(dbgenerated("nextval('customer_advance_entries_public_id_seq'::regclass)")) @unique @db.Integer
   advanceAccountId  String           @db.Uuid
   tenantId          String           @db.Uuid
   entryType         AdvanceEntryType
@@ -1481,6 +1493,7 @@ model CustomerAdvanceEntry {
 
 model RefundRecord {
   id             String       @id @default(uuid()) @db.Uuid
+  publicId       Int          @default(dbgenerated("nextval('refund_records_public_id_seq'::regclass)")) @unique @db.Integer
   refundNumber   String       @unique @db.VarChar(48)
   tenantId       String       @db.Uuid
   accountId      String       @db.Uuid
@@ -1516,6 +1529,7 @@ model RefundRecord {
 
 model PaymentReversal {
   id             String   @id @default(uuid()) @db.Uuid
+  publicId       Int      @default(dbgenerated("nextval('payment_reversals_public_id_seq'::regclass)")) @unique @db.Integer
   paymentId      String   @unique @db.Uuid
   tenantId       String   @db.Uuid
   accountId      String   @db.Uuid
@@ -1542,6 +1556,7 @@ model PaymentReversal {
 
 model PaymentAccount {
   id                  String      @id @default(uuid()) @db.Uuid
+  publicId            Int         @default(dbgenerated("nextval('payment_accounts_public_id_seq'::regclass)")) @unique @db.Integer
   name                String      @unique @db.VarChar(128)
   accountType         AccountType
   accountNumberMasked String      @db.VarChar(64)
@@ -1574,6 +1589,7 @@ model PaymentAccount {
 // DEBIT = Money In (increases asset balance), CREDIT = Money Out (decreases asset balance).
 model AccountLedgerEntry {
   id                String                     @id @default(uuid()) @db.Uuid
+  publicId          Int                        @default(dbgenerated("nextval('account_ledger_entries_public_id_seq'::regclass)")) @unique @db.Integer
   accountId         String                     @db.Uuid
   entryType         LedgerDirection
   amountPaisa       BigInt                     @db.BigInt
@@ -1596,6 +1612,7 @@ model AccountLedgerEntry {
 
 model InternalAccountTransfer {
   id             String   @id @default(uuid()) @db.Uuid
+  publicId       Int      @default(dbgenerated("nextval('internal_account_transfers_public_id_seq'::regclass)")) @unique @db.Integer
   transferNumber String   @unique @db.VarChar(48)
   fromAccountId  String   @db.Uuid
   toAccountId    String   @db.Uuid

@@ -11,6 +11,7 @@ import { readPrivateProofSlip, storePrivateProofSlip } from './proofStorage.serv
 
 export function serializeProofDto(p: {
   id: string;
+  publicId: number;
   tenantId: string;
   claimedAmountPaisa: bigint;
   bankName: string;
@@ -31,6 +32,7 @@ export function serializeProofDto(p: {
 }) {
   return {
     id: p.id,
+    publicId: p.publicId,
     tenantId: p.tenantId,
     tenantName: p.tenant?.name ?? null,
     claimedAmountPaisa: serializePaisaDTO(p.claimedAmountPaisa, 'claimedAmountPaisa'),

@@ -28,6 +28,7 @@ export interface ListPaymentsQuery {
 
 export function serializePaymentDto(p: {
   id: string;
+  publicId: number;
   receiptNumber: string;
   tenantId: string;
   accountId: string;
@@ -49,6 +50,7 @@ export function serializePaymentDto(p: {
 }) {
   return {
     id: p.id,
+    publicId: p.publicId,
     receiptNumber: p.receiptNumber,
     tenantId: p.tenantId,
     tenantName: p.tenant?.name ?? null,

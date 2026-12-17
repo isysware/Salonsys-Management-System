@@ -218,6 +218,7 @@ export async function getInvoiceDetail(prisma: PrismaClient, invoiceId: string) 
     })),
     creditNotes: inv.creditNotes.map((cn) => ({
       id: cn.id,
+      publicId: cn.publicId,
       creditNoteNumber: cn.creditNoteNumber,
       amountPaisa: serializePaisaDTO(cn.amountPaisa),
       targetPurpose: cn.targetPurpose,
@@ -237,6 +238,7 @@ export async function getInvoiceDetail(prisma: PrismaClient, invoiceId: string) 
     })),
     refunds: inv.refunds.map((r) => ({
       id: r.id,
+      publicId: r.publicId,
       refundNumber: r.refundNumber,
       refundType: r.refundType,
       status: r.status,

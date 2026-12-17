@@ -11,6 +11,7 @@ import { generateNextDocumentNumber } from './sequence.helper.js';
 export function serializeInvoiceSummaryDto(
   inv: {
     id: string;
+    publicId: number;
     invoiceNumber: string;
     tenantId: string;
     subscriptionId: string | null;
@@ -57,6 +58,7 @@ export function serializeInvoiceSummaryDto(
 
   return {
     id: inv.id,
+    publicId: inv.publicId,
     invoiceNumber: inv.invoiceNumber,
     tenantId: inv.tenantId,
     tenantName: inv.tenant?.name ?? null,

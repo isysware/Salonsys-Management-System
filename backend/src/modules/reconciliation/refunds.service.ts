@@ -21,6 +21,7 @@ export interface RefundInput {
 
 export function serializeRefundDto(r: {
   id: string;
+  publicId: number;
   refundNumber: string;
   tenantId: string;
   accountId: string;
@@ -44,6 +45,7 @@ export function serializeRefundDto(r: {
 }) {
   return {
     id: r.id,
+    publicId: r.publicId,
     refundNumber: r.refundNumber,
     tenantId: r.tenantId,
     tenantName: r.tenant?.name ?? null,

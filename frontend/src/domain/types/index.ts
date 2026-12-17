@@ -36,6 +36,7 @@ export type FeatureKey =
 
 export interface PlanVersion {
   id: string;
+  publicId?: number;
   planCode: PlanCode;
   versionNumber: number;
   name: string;
@@ -58,6 +59,7 @@ export interface PlanVersion {
 
 export interface Plan {
   id: string;
+  publicId?: number;
   code: PlanCode;
   name: string;
   description: string;
@@ -122,6 +124,7 @@ export interface TenantStatusHistory {
 
 export interface Tenant {
   id: string;
+  publicId?: number;
   name: string;
   slug: string;
   status: TenantStatus;
@@ -171,6 +174,7 @@ export type SubscriptionStatus =
 
 export interface Subscription {
   id: string;
+  publicId?: number;
   tenantId: string;
   planCode: PlanCode;
   planVersionId: string;
@@ -422,6 +426,7 @@ export interface InvoicePaymentAllocation {
 
 export interface CreditNote {
   id: string;
+  publicId?: number;
   creditNoteNumber: string;
   invoiceId: string;
   tenantId: string;
@@ -434,6 +439,7 @@ export interface CreditNote {
 
 export interface RefundRecord {
   id: string;
+  publicId?: number;
   refundNumber: string;
   tenantId: string;
   accountId: string;
@@ -449,6 +455,7 @@ export interface RefundRecord {
 
 export interface Invoice {
   id: string;
+  publicId?: number;
   invoiceNumber: string;
   tenantId: string;
   purpose: InvoicePurpose;
@@ -496,6 +503,7 @@ export type PaymentProofStatus = 'PENDING_VERIFICATION' | 'VERIFIED' | 'REJECTED
 
 export interface PaymentProof {
   id: string;
+  publicId?: number;
   tenantId: string;
   paymentId?: string;
   claimedAmountPaisa: number;
@@ -513,6 +521,7 @@ export type PaymentStatus = 'CLEARED' | 'PENDING_CLEARANCE' | 'REVERSED';
 
 export interface Payment {
   id: string;
+  publicId?: number;
   receiptNumber: string;
   tenantId: string;
   accountId: string;
@@ -534,6 +543,7 @@ export interface Payment {
 
 export interface CustomerAdvanceEntry {
   id: string;
+  publicId?: number;
   tenantId: string;
   paymentId?: string;
   invoiceId?: string;
@@ -558,6 +568,7 @@ export type AccountType = 'CASH' | 'BANK' | 'JAZZCASH' | 'EASYPAISA' | 'CLEARING
 
 export interface PaymentAccount {
   id: string;
+  publicId?: number;
   name: string;
   type: AccountType;
   accountNumberMasked: string;
@@ -583,6 +594,7 @@ export interface AccountLedgerEntry {
 
 export interface InternalAccountTransfer {
   id: string;
+  publicId?: number;
   fromAccountId: string;
   toAccountId: string;
   amountPaisa: number;

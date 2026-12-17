@@ -1647,7 +1647,7 @@ export const SalonOnboardingWizard: React.FC = () => {
                           <span className="text-[10px] font-bold uppercase tracking-wider">Salon Entity</span>
                         </div>
                         <div className="text-sm font-bold text-slate-900">{onboardedResult.tenant.name}</div>
-                        <div className="text-xs font-mono text-slate-500">ID: {onboardedResult.tenant.id}</div>
+                        <div className="text-xs font-mono text-slate-500">Business ID: {onboardedResult.tenant.publicId ? `TEN-${onboardedResult.tenant.publicId}` : 'Pending assignment'}</div>
                         <div className="text-xs text-slate-600">salonsys.pk/{onboardedResult.tenant.slug}</div>
                         <div className="text-[11px] text-slate-500">
                           {onboardedResult.tenant.branchesCount} location(s) ({onboardedResult.tenant.branches[0]?.name})

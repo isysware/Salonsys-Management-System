@@ -41,6 +41,7 @@ const VALID_TENANT_STATUS_TRANSITIONS: Record<TenantStatus, TenantStatus[]> = {
 function serializeTenantSummary(
   t: {
     id: string;
+    publicId: number;
     name: string;
     slug: string;
     status: TenantStatus;
@@ -66,6 +67,7 @@ function serializeTenantSummary(
 ) {
   return {
     id: t.id,
+    publicId: t.publicId,
     name: t.name,
     slug: t.slug,
     status: t.status,

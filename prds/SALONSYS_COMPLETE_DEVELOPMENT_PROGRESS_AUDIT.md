@@ -822,3 +822,1019 @@ Independent ledger read-only totals were DEBIT 2,633,200 paisa and CREDIT 0 pais
 All five report service queries: **PASS for read-only PostgreSQL data retrieval**. Financial formulas: **PASS for the verified period, with unsupported metrics correctly withheld**. Payment-account opening/closing balances: **PASS for signed ledger logic and the verified period**. Date/status/account filters: **IMPLEMENTED; authenticated live filter matrix not executed**. PDF export: **IMPLEMENTED; authenticated download/open verification not executed**. Genuine XLSX export: **IMPLEMENTED in code; authenticated workbook-open verification not executed**. RBAC/export permissions: **IMPLEMENTED server-side; 401 smoke verified, 403/authorized role matrix not executed**. Source-record drilldowns: **BLOCKED / not implemented in the current report rows**. Authenticated browser verification: **BLOCKED** because no safe legitimate session was available. PostgreSQL reconciliation: **PASS for the read-only sample and ledger totals; full filter matrix pending**. Both local applications running: **SaaS backend confirmed; all four application listeners not independently confirmed in this pass**.
 
 Reporting is therefore **not claimed COMPLETE**. Remaining blockers are authenticated browser acceptance, source-record drilldown links, authenticated PDF/XLSX open verification, and a complete 401/403/authorized permission matrix. No further financial or operational changes were made.
+
+## FINAL QA BATCH 1  CORE SAAS
+
+Verification date: 2026-12-14. This was a defect-discovery-only pass. No application code, database business record, tenant, invoice, subscription, owner, activation token, or operational record was created or changed. Read-only database checks were run against the effective SaaS database `salonsys_platform_dev`; the operational database `salon_saas_db` could not be reached because the operational backend listener was unavailable.
+
+### Runtime and scope boundary
+
+- SaaS backend `http://localhost:4000/api/v1/health`: **PASS**, HTTP 200, environment `development`.
+- SaaS frontend `http://localhost:3000`: **BLOCKED**, connection refused during this pass.
+- Operational frontend `http://localhost:3002`: **BLOCKED**, connection refused during this pass.
+- Operational backend `http://localhost:5000/api/v1/health`: **BLOCKED**, connection refused during this pass.
+- No safe non-production plaintext credential was available. The only portal user observed in read-only data was the protected active `SUPER_ADMIN`; it was not used for testing.
+- No frontend or browser workflow was claimed PASS without an available frontend and legitimate authenticated fixture.
+
+### Module-by-module QA matrix
+
+Counts below are the 77 scoped test points used for this pass. `PASS` means directly verified; `FAIL` means a reproducible defect was observed; `BLOCKED` means the workflow could not be safely executed in the available runtime.
+
+| Module | PASS | FAIL | BLOCKED | Status | Evidence / boundary |
+|---|---:|---:|---:|---|---|
+| Authentication & sessions | 5 | 0 | 3 | PARTIAL | Invalid credentials 401; malformed login 400; refresh without token 401; protected APIs 401; security headers observed. Valid login/logout, persistence/expiry, protected frontend routes unavailable. |
+| Portal users & RBAC | 0 | 0 | 10 | BLOCKED | Direct unauthenticated user/role APIs rejected 401. Create/edit/activation/role matrix/page/action permissions, reset-default, Super Admin safeguards and actor attribution require authenticated fixtures. |
+| Dashboard | 0 | 0 | 8 | BLOCKED | Frontend unavailable and no authenticated dashboard request. No dashboard KPI/chart PASS claimed. |
+| Plans & feature builder | 2 | 0 | 14 | PARTIAL / AUTHENTICATED FLOW BLOCKED | Read-only DB confirmed BASIC, STANDARD, PRO and persisted custom `NEWPLAN`; protected list endpoint returned 401 without auth. Create/draft/edit/publish/select/assign, duplicate/unsupported module/quota checks and refresh/onboarding availability unverified. |
+| Salon / tenant management | 3 | 0 | 5 | PARTIAL | Read-only DB confirmed 3 ACTIVE tenants, plan codes, owners, branches and one subscription per tenant. Directory/detail/search/sort/filter, duplicate prevention, tenant isolation and UI refresh unverified. |
+| Salon onboarding | 0 | 1 | 9 | FAIL | Confirmed QA1-001 below. Required validation, plan/owner/billing UI, retry/idempotency, refresh/recovery and no-duplicate write workflow not safely executable. |
+| SaaS–operational integration | 3 | 0 | 7 | PARTIAL / SERVICE BLOCKED | SaaS read-only mappings were SYNCED and outbox rows DELIVERED; direct invalid integration requests and operational receiver/live quota/lifecycle/activation checks were unavailable. No activation secret generated. |
+| Settings & audit trail | 1 | 0 | 6 | PARTIAL | One persisted system-settings row and permission/audit tables observed. Unauthorized/configuration writes, tax validation, persistence refresh, search/filter and actor/source/time attribution require authenticated UI/API fixtures. |
+| **Total** | **14** | **1** | **62** | **PARTIAL / NOT RELEASE-CERTIFIED** | 77 scoped test points. |
+
+### API and database evidence
+
+Unauthenticated SaaS API checks returned the expected security boundary: `GET /api/v1/users`, `/roles`, `/settings`, `/plans`, `/tenants`, `/subscriptions`, `/invoices`, `/payments`, and `/reports/revenue-invoices-tax` returned 401. `POST /api/v1/auth/login` returned 401 for wrong credentials and 400 for an invalid body. `POST /api/v1/auth/refresh` returned 401 without a refresh token. No access, refresh, CSRF, password, or activation token was returned by these negative tests.
+
+Read-only PostgreSQL evidence: `SELECT current_database()` returned `salonsys_platform_dev`. There was one protected active SUPER_ADMIN, four persisted plans (`BASIC`, `STANDARD`, `PRO`, `NEWPLAN`), three ACTIVE tenants, three ACTIVE monthly subscriptions, and one invoice per tenant. All three external mappings were `SYNCED` with no sync error. All observed outbox events were `DELIVERED`; no payload or activation secret was read.
+
+### Confirmed bug register
+
+#### QA1-001 — Onboarding completion state never advances after successful provisioning
+
+- Module/page: Salon Onboarding / tenant detail provisioning status.
+- Severity: **P1** — persisted lifecycle state is incorrect after successful cross-system provisioning and can mislead operators or leave the onboarding workflow in a pending state.
+- Reproduction: Read the three existing development tenants after their integration events have been delivered. Compare `tenant_onboarding_states.provisioning_status` and `completed_step` with `external_app_tenant_mappings.sync_status` and delivered outbox events.
+- Expected: After the tenant is fully provisioned and the operational receiver acknowledges the event, onboarding should transition from `PENDING_PROVISIONING` to `PROVISIONED` (or an explicitly documented equivalent), with a consistent completion state.
+- Actual: `Isysware`, `Warsi Salon`, and `Zaisha` are all `ACTIVE`, at `currentStage=6` / `completedStep=6`, with `syncStatus=SYNCED`, no sync error, and delivered integration events, but all remain `provisioningStatus=PENDING_PROVISIONING`.
+- API/database evidence: Read-only Prisma query against `salonsys_platform_dev` returned the above state for all three tenants; the same database contains one subscription and one invoice for each. Source review shows `provisioning.helper.ts` writes `PENDING_PROVISIONING` during completion and `integration/delivery.service.ts` updates the external mapping to `SYNCED` but does not update `tenantOnboardingState.provisioningStatus`.
+- Likely root cause / affected file: missing onboarding-state transition in `salonsys-saas-platform-portal/backend/src/modules/integration/delivery.service.ts` after accepted provisioning delivery. The provisioning helper and onboarding service preserve the pending state by design until that transition occurs.
+- Recommended fix: In the successful acknowledged provisioning path, atomically update the matching onboarding row to `PROVISIONED` and set `provisionedAt`; preserve `FAILED`/retry semantics and add idempotent regression coverage for duplicate delivery and retry-after-success. Do not repair existing records in this QA batch.
+- Verification status: **CONFIRMED BUG — not fixed in Batch 1**.
+
+### Critical security and data-integrity findings
+
+- No unauthenticated SaaS API access bypass was observed in the executed matrix.
+- Helmet/security headers were present, including CSP, `nosniff`, `no-referrer`, HSTS, and frame protections. Negative auth responses did not leak credentials or tokens.
+- The main confirmed integrity risk is QA1-001: onboarding lifecycle state disagrees with successful operational synchronization.
+- No Warsi Salon business data was mutated. No activation secret was generated or exposed.
+
+### Exact unverified workflows
+
+Valid login, logout, cookie/session persistence and expiry, role-change invalidation, authenticated portal-user CRUD/RBAC matrix, dashboard values/charts/date filters, authenticated plan create/draft/edit/publish/select/assign, duplicate/unsupported-module/quota enforcement, salon directory/detail/browser isolation, complete onboarding UI/retry/idempotency/error recovery, operational HMAC/bearer acceptance and rejection against the live receiver, subscription suspension/reactivation, outbox retry/dead-letter handling, owner activation and first login, settings/tax writes, audit search/filter/actor attribution, and responsive/browser refresh behavior.
+
+### Batch 2 readiness
+
+**READY WITH ENVIRONMENT PREREQUISITES.** Before Batch 2, start and verify all four local listeners, provide isolated disposable test databases for write-based checks, and provide a safe non-production authenticated fixture for at least SUPER_ADMIN plus one restricted role. Keep development databases read-only and do not use the existing protected SUPER_ADMIN or Warsi business records as write fixtures. Batch 2 should first re-test QA1-001 after the separate fix batch, then execute the currently blocked authenticated and operational integration matrix.
+
+## FINAL QA BATCH 2 PREFLIGHT — BLOCKED
+
+Preflight date: 2026-12-14. This section records the mandatory environment preflight only. Batch 2 financial/subscription tests were **not executed** because the required isolated authenticated fixtures could not be created safely.
+
+### Service startup and listener verification
+
+- SaaS frontend `:3000`: started from `salonsys-saas-platform-portal/frontend`; Vite response HTTP 200.
+- SaaS backend `:4000`: existing listener responded from the SaaS health contract with HTTP 200 and `service=salonsys-platform-backend`.
+- Operational frontend `:3002`: started from `Salon SAAS Final Software/frontend`; Vite response HTTP 200.
+- Operational backend `:5000`: started from `Salon SAAS Final Software/backend`; startup logged `Database connected` and `SalonOS API running on http://localhost:5000/api/v1`; health returned HTTP 200 with `db=ok`.
+- Listener ownership was cross-checked by port/PID and application-specific responses. The SaaS backend watch start attempted from its actual project directory but failed before launch with `uv_os_get_passwd returned ENOMEM`; the already-running healthy port-4000 SaaS listener was not replaced.
+
+### Isolated database preparation
+
+Two disposable databases were created without touching development databases:
+
+- SaaS QA: `salonsys_platform_qa_batch2_20261214` — six SaaS Prisma migrations applied.
+- Operational QA: `salon_saas_qa_batch2_20261214` — seven Operational Prisma migrations applied.
+
+Before any write-oriented preparation, direct Prisma checks returned `SELECT current_database()` as the exact corresponding QA database name. Public table counts were 53 and 81 respectively. The development databases `salonsys_platform_dev` and `salon_saas_db` were not used for writes.
+
+### Exact blocking prerequisite
+
+The existing secure SaaS seed mechanism was invoked with an in-memory Argon2id password hash and a disposable QA Super Admin identity. It failed before executing with:
+
+`SystemError [ERR_SYSTEM_ERROR]: A system error occurred: uv_os_get_passwd returned ENOMEM (not enough memory)`
+
+The failure reproduced after temporarily stopping the Vite and Operational foreground processes. No QA account was created. I did not bypass the seed mechanism with direct SQL/Prisma user insertion, did not use the protected development Super Admin, and did not expose any credential or activation secret. Because the required authorized administrative and restricted QA accounts do not exist, authenticated financial/API/browser testing cannot be claimed.
+
+### Batch 2 execution status
+
+**BLOCKED — NOT EXECUTED.** All financial and subscription workflows requiring authenticated isolated QA services remain unverified, including invoice/payment/collection/refund/credit/advance/reversal behavior, subscription lifecycle and renewal billing, plan pricing/tax/setup-fee calculations, payment-account reconciliation, permissions, exports, idempotency, and refresh/browser acceptance. Independent preflight health and database identity checks passed only.
+
+### Mandatory QA1-001 regression checklist item
+
+QA1-001 remains **CONFIRMED / UNFIXED**. On the isolated QA environment, the eventual regression must provision a disposable tenant, deliver the signed provisioning event, verify the external mapping is `SYNCED` and the outbox event is `DELIVERED`, then assert `tenant_onboarding_states.provisioning_status` transitions to `PROVISIONED` with `provisionedAt` populated. A duplicate delivery/retry-after-success must remain idempotent and must not create duplicate tenant, owner, subscription, invoice, or outbox effects.
+
+### Next prerequisite action
+
+Resolve the host-level Node ENOMEM condition or provide a functioning secure seed execution path, then recreate/verify disposable QA admin and restricted accounts through the supported account-creation flow. Only after login succeeds against the isolated SaaS service/database may the complete Batch 2 financial and subscription test matrix begin. No application code was modified in this preflight.
+
+## FINAL QA BATCH 2  FINANCIAL & SUBSCRIPTIONS
+
+Execution date: 2026-12-14. This section supersedes the preceding preflight-only block for Batch 2 execution status. No application implementation code was changed.
+
+### Result summary
+
+- Node ENOMEM problem: **FIXED for QA execution**. The failing path was `tsx` startup invoking a Windows temporary-directory/account lookup that calls Node `os.userInfo()`, reproducing `uv_os_get_passwd: ENOMEM`. The supported seed logic itself was healthy. The verified workaround was TypeScript compilation followed by direct `node` execution from the backend project tree, using `npm.cmd` where package scripts were needed. No global Node/Windows configuration was changed, authentication was not weakened, password hashing was preserved, and no secret values were printed.
+- QA accounts: **CREATED** through the supported `/api/v1/users` flow in the isolated QA database. The disposable fixtures were an active administrative test role and an active restricted `AUDITOR` role. The protected development Super Admin was not accessed or changed by the QA account flow.
+- Authenticated QA login: **PASS**. Administrative and restricted fixture logins returned HTTP 200; invalid credentials returned HTTP 401. Unauthenticated invoice access returned HTTP 401. Restricted invoice viewing returned HTTP 200, while restricted refund and account-transfer mutations returned HTTP 403.
+- QA service endpoints: SaaS QA backend `:4001` and Operational QA backend `:5001` returned healthy responses. The QA frontend was started on `:3101` with the API base directed to `:4001`; browser automation was blocked because the browser access host was unavailable.
+- Verified database identities: `SELECT current_database()` returned `salonsys_platform_qa_batch2_20261214` for SaaS QA and `salon_saas_qa_batch2_20261214` for Operational QA. Development database names were not used for write tests.
+
+### Test-count matrix
+
+The counts below are test cases/groups, not individual HTTP assertions. Expected negative responses are recorded as PASS when they matched the security contract.
+
+| Area | PASS | FAIL | BLOCKED | Evidence |
+|---|---:|---:|---:|---|
+| Plans, onboarding, tenant directory and subscription lifecycle live suite | 4 | 0 | 0 | Maintained Step 3 live PostgreSQL groups: plan draft/publication/immutability, idempotent onboarding and directory, discounts/price adjustments/plan changes/scheduled changes/suspension and entitlements, dynamic permission grant/revoke. |
+| Financial and collections live suite | 4 | 0 | 0 | Maintained Step 4 live PostgreSQL groups: accounts/first invoices/SETUP_FIRST, renewals/batch renewals/credit notes/void-reissue, proofs/Khata/refunds/reversals/transfers, dynamic RBAC and separation of duties. |
+| Direct QA authentication and authorization checks | 7 | 0 | 0 | Admin login, restricted login, invalid login, unauthenticated API rejection, restricted read, restricted refund denial, restricted transfer denial. |
+| Read-only QA database reconciliation | 3 | 0 | 0 | Database identity, persisted-record counts, invoice/account/actor reconciliation. |
+| Authenticated browser smoke | 0 | 0 | 1 | Browser access host unavailable; no browser PASS inferred. |
+| **Total** | **18** | **0** | **1** | **19** tracked cases/groups. |
+
+### Functional and API findings
+
+The isolated live suites passed the requested state-changing financial and subscription coverage through the real SaaS API: first and renewal invoices, batch renewals, natural renewal deduplication, setup fees, discounts and tax, partial and full payments, pending-clearance rejection, payment-proof upload/download/verification/rejection, customer advances and advance application, credit notes, refunds, reversals, payment-account transfers, integer-paisa calculations, SETUP_FIRST allocation, duplicate prevention, plan publication and preservation, scheduled plan changes, subscription suspension/reactivation and entitlement checks.
+
+Expected negative cases also passed: duplicate first invoice (`FIRST_INVOICE_ALREADY_EXISTS`), duplicate renewal (`RENEWAL_ALREADY_GENERATED`), pending payment allocation (`PENDING_PAYMENT_CANNOT_ALLOCATE`), unsupported proof type (`UNSUPPORTED_PROOF_FILE_TYPE`), second proof verification (`PROOF_ALREADY_PROCESSED`), settled-invoice void (`INVOICE_HAS_SETTLEMENTS`), unresolved credit-note overpayment (`OVERPAYMENT_RESOLUTION_REQUIRED`), payment reversal after refund (`PAYMENT_HAS_REFUNDS`), sole-bank deactivation (`LAST_ACTIVE_BANK_ACCOUNT`), duplicate plan draft/effective date, plan quota and archive restrictions, discount/scheduled-change stacking conflicts, self-approval (`SELF_APPROVAL_FORBIDDEN`), and restricted-role mutation attempts (`PERMISSION_DENIED`).
+
+### PostgreSQL persistence and reconciliation
+
+Final read-only QA inspection after the financial suite returned these persisted counts: 3 tenants, 3 subscriptions, 6 invoices, 6 payments, 2 payment proofs, 3 refunds, 1 reversal, 2 credit notes, 5 customer-advance entries, 2 payment accounts, 1 internal transfer, 7 outbox events and 45 platform audit events. All 6 payments and all 6 invoices had non-null actor attribution fields in the final fixture.
+
+Invoice reconciliation in paisa was exact:
+
+- Non-voided gross invoices: **4,245,600**
+- Credit notes: **238,000**
+- Paid amount: **2,901,200**
+- Outstanding amount: **1,106,400**
+- Difference: **0 paisa** (`4,245,600 - 238,000 - 2,901,200 = 1,106,400`)
+
+Payment-account reconciliation was exact: Islamabad Cash Drawer stored balance **1,143,200** and computed ledger balance **1,143,200**; Meezan Bank Main PKR stored balance **2,783,000** and computed ledger balance **2,783,000**. Difference: **0 paisa** for both accounts.
+
+### Confirmed Batch 2 bug register
+
+No new financial or subscription bug was confirmed in the executed API/database matrix.
+
+QA1-001 remains **CONFIRMED / UNFIXED** and is carried forward unchanged. Regression scenario: provision a disposable tenant, deliver the signed provisioning event, verify external mapping `SYNCED` and outbox `DELIVERED`, then assert onboarding `provisioning_status` changes from `PENDING_PROVISIONING` to `PROVISIONED` with `provisionedAt`; repeat delivery/retry and verify no duplicate tenant, owner, subscription, invoice or outbox effects. No repair was attempted.
+
+### Browser and remaining verification blockers
+
+The browser QA instance was available at `:3101`, but the computer-use browser access host reported unavailable. Therefore authenticated browser rendering, form submission, refresh persistence, responsive layout, loading/empty/error states, and browser logout/session-expiry behavior remain **NOT VERIFIED**, not PASS.
+
+The following are also outside the executed SaaS financial live-suite evidence and remain unverified for Batch 2: live Operational receiver HMAC/bearer acceptance and rejection, cross-service provisioning idempotency against the operational QA API, subscription suspension/reactivation as observed in the operational application, outbox retry/dead-letter delivery, owner activation token and first-login workflow, and browser-visible payment-proof upload. No activation secret was generated or exposed.
+
+### Batch 2 readiness conclusion
+
+**API/database financial and subscription testing is complete with 18 PASS, 0 FAIL and 1 BLOCKED tracked cases/groups.** Financial reconciliation is **PASS with zero paisa differences**. There are no confirmed new financial/subscription bugs. QA Batch 3 is ready for reporting-focused work, subject to treating the browser and live cross-service integration items above as explicit carry-over verification rather than completed coverage. QA1-001 remains confirmed and unfixed.
+
+## FINAL QA BATCH 3  REPORTING AND CONSOLIDATED A-Z RESULTS
+
+Verification date: 2026-12-14. This was a testing-only pass. No application implementation code, development database, production record, financial posting, or operational business record was changed. QA-only permission overrides were used solely to verify the VIEW-without-EXPORT boundary and were not applied to development users.
+
+### Reporting QA matrix
+
+| Report | API/source data | Filters/pagination | PDF | XLSX | RBAC | Result |
+|---|---|---|---|---|---|---|
+| Revenue, Invoices & Tax | PASS; real invoice rows and summaries | PASS for date, tenant, pagination; invalid enum handling FAIL | PASS parseable PDF; metadata defect | PASS parseable genuine XLSX; metadata defect | PASS | **FAIL — QA3-004 and QA3-006** |
+| Collections, Advances & Refunds | PASS; real payments, refunds, reversals and advance rows | **FAIL — status ignored, payment-method scope incomplete, advance rows double-count cash** | PASS parseable PDF; metadata defect | PASS parseable genuine XLSX; metadata defect | PASS | **FAIL — QA3-001, QA3-002, QA3-003, QA3-004, QA3-006** |
+| Subscriptions, Renewals & Retention | PASS; real subscription rows and run-rate | **FAIL — custom date window does not constrain returned rows; invalid status 500** | PASS parseable PDF; metadata defect | PASS parseable genuine XLSX; metadata defect | PASS | **FAIL — QA3-004, QA3-005, QA3-006** |
+| Salon Growth & Plan Performance | PASS; real tenant/branch/plan/sync rows | **FAIL — custom date window does not constrain returned rows; invalid status 500** | PASS parseable PDF; metadata defect | PASS parseable genuine XLSX; metadata defect | PASS | **FAIL — QA3-004, QA3-005, QA3-006** |
+| Payment Accounts & Transfers | PASS; real signed ledger movements and transfer metadata | PASS for date/account/pagination; invalid transaction type 500 | PASS parseable PDF; metadata defect | PASS parseable genuine XLSX; metadata defect | PASS | **FAIL — QA3-004 and QA3-006** |
+
+Populated report calls returned HTTP 200 with PostgreSQL-backed rows and correct pagination totals. Empty future-date calls returned zero rows for Revenue, Collections and Accounts. Subscription and Growth calls returned current rows despite a future custom date range; this is recorded as a confirmed filter defect, not a fabricated empty-result PASS. Frontend report routes returned HTTP 200 for the hub and all five consolidated paths, but browser interaction remained blocked.
+
+### Formula reconciliation evidence
+
+The final QA source records remained the Batch 2 fixture set: 3 tenants, 3 subscriptions, 6 invoices, 6 payments, 2 proofs, 3 refunds, 1 reversal, 2 credit notes, 5 advance entries, 2 payment accounts and 1 transfer.
+
+Independent PostgreSQL totals for the populated window were:
+
+- Invoice gross: **4,245,600 paisa**
+- Invoice tax: **585,600 paisa**
+- Credit notes: **238,000 paisa**
+- Paid: **2,901,200 paisa**
+- Outstanding: **1,106,400 paisa**
+- Cleared payments: **3,001,200 paisa**
+- Disbursed refunds: **968,200 paisa**
+- Reversals: **893,200 paisa**
+- Account ledger DEBIT: **5,037,600 paisa**
+- Account ledger CREDIT: **2,111,400 paisa**
+
+Revenue report reconciliation passed: gross, tax and outstanding matched canonical invoice aggregates; net billed was `4,245,600 - 585,600 - 238,000 = 3,422,000 paisa`. Account report reconciliation passed: opening `1,000,000` + DEBIT `5,037,600` - CREDIT `2,111,400` = closing `3,926,200 paisa`, matching the report and account records. Subscription run-rate matched the three persisted contracts: `270,000 + 550,000 + 270,000 = 1,090,000 paisa` monthly.
+
+Collections summary arithmetic matched its canonical summary (`3,001,200 - 968,200 - 893,200 = 1,139,800 paisa`), but the detailed row dataset is not independently summable: its money-in rows totaled **3,201,200 paisa**, exceeding cleared cash by **200,000 paisa**. The excess is two 100,000-paisa advance deposit rows: one is linked to a payment surplus and one is a credit-note/customer-advance entry without a cash payment. This is confirmed as QA3-001.
+
+Reports correctly withheld unsupported claims: no recognized revenue, remitted tax, profit, ARR, historical churn cohort, P&L, balance sheet or cash-flow accounting was asserted.
+
+### PDF and XLSX verification
+
+For every report, authorized exports returned HTTP 200 with real payloads. PDFs began with `%PDF-1.4` and contained the report title; workbook responses had the genuine OOXML MIME type, `.xlsx` filename, parsed successfully with the `xlsx` reader, and contained a `Report` worksheet. Export audit events were persisted with actor attribution: 14 `EXPORT_REPORT` events, all with non-null actors.
+
+The files did not fully satisfy the acceptance contract. PDF content contained title, generator and row count but no explicit generated timestamp, filter metadata or summary totals. XLSX files contained `Report`, `GeneratedAt`, `GeneratedBy` and source rows, but no explicit filter metadata or summary-total section. This is QA3-006. HTTP 200 and MIME type alone were not treated as sufficient.
+
+### Security and RBAC
+
+- Unauthenticated report API: HTTP 401.
+- Authorized administrative VIEW: HTTP 200 for all reports.
+- Restricted `AUDITOR` VIEW: HTTP 200.
+- Restricted VIEW-without-EXPORT after explicit QA override: HTTP 403.
+- Authorized administrative PDF/XLSX exports: valid parseable files.
+- Invalid UUID and reversed date range: HTTP 400.
+- Invalid enum-like status/transaction filters: HTTP 500, confirmed as QA3-004.
+- Tenant and plan/account filters constrained returned rows in their supported dimensions. No tenant-scoped platform role exists in the tested fixture, so true cross-tenant role-scope isolation was NOT TESTED; platform roles are intentionally global.
+
+### Browser acceptance
+
+Browser verification is **BLOCKED**. The local frontend routes were reachable over HTTP, but no Playwright/Chromium package was available in the project and the computer-use browser access host remained unavailable. No browser PASS is claimed.
+
+Manual acceptance checklist for the next browser-capable run: log in as QA admin; open each report route; verify loading, empty and error states; apply date/status/tenant/plan/account/method filters; paginate; open source IDs; export PDF/XLSX; inspect title, filter metadata, timestamp, totals and source rows; verify restricted VIEW user cannot export; refresh and confirm filter persistence; log out and confirm protected-route/API rejection.
+
+### Focused cross-module regression
+
+Authentication, QA users/RBAC, dashboard service availability, plans/version APIs, tenant/onboarding APIs, subscriptions, invoices, payments/refunds/credit notes/Khata, payment accounts, settings/audit routes, and all five report route registrations were checked at the API/source level. Batch 1 and Batch 2 financial invariants remained intact. The SaaS-to-Operational boundary and owner activation/browser workflows remain carry-over NOT TESTED items from Batch 2. QA1-001 remains confirmed and unfixed; no repair or regression mutation was attempted in this batch.
+
+### Final consolidated bug register
+
+#### QA1-001 — Onboarding provisioning status remains pending after successful sync
+
+- Module/page: Salon onboarding / provisioning status.
+- Severity: **P1**, confirmed and unfixed.
+- Expected: successful acknowledged provisioning transitions to `PROVISIONED` with `provisionedAt`.
+- Actual: ACTIVE tenants with SYNCED mappings and DELIVERED outbox events remain `PENDING_PROVISIONING`.
+- Evidence/root cause: prior read-only development evidence and source review identify the missing state update in `backend/src/modules/integration/delivery.service.ts`.
+- Suggested fix/dependencies: atomically update onboarding state in the acknowledged idempotent delivery path; preserve retry semantics; retest duplicate delivery and no-duplicate tenant/owner/subscription/invoice behavior.
+- Retest acceptance: provisioning status and timestamp advance exactly once after acknowledged delivery and remain stable on retry.
+
+#### QA3-001 — Collections detail rows double-count customer advances
+
+- Module/page: Collections, Advances & Refunds report.
+- Severity: **P1**, confirmed.
+- Expected: a customer advance is classified without adding a second cash receipt; detailed money-in rows must reconcile to cleared cash.
+- Actual: report row money-in totals were **3,201,200 paisa** versus canonical cleared payments **3,001,200 paisa**, a **200,000-paisa overstatement** from two advance deposit rows.
+- Reproduction: GET `/api/v1/reports/collections_advances_refunds?preset=CUSTOM&startDate=2026-11-01&endDate=2026-12-31&page=1&pageSize=100`; sum `moneyIn`; compare with `Payment.status=CLEARED`.
+- Evidence/root cause: `backend/src/modules/reports/reports.service.ts:47-55` concatenates payment rows and non-consumption advance rows; DEPOSIT entries are rendered as `moneyIn` even when they represent an already-counted payment surplus or a non-cash credit-note advance.
+- Suggested fix/dependencies: classify advances separately with explicit cash-source linkage and exclude non-cash/duplicative deposits from receipt totals; add row-level reconciliation metadata.
+- Retest acceptance: detailed money-in rows equal canonical cleared cash, with advance utilization shown separately and no double counting.
+
+#### QA3-002 — Collections status filter is ignored
+
+- Module/page: Collections, Advances & Refunds report.
+- Severity: **P1**, confirmed.
+- Expected: `status=REFUNDED` or another supported status returns only matching source records, and unsupported statuses are rejected with 400.
+- Actual: `status=REFUNDED` returned the same 14 rows and same summaries as an unfiltered query; `status=NOT_A_STATUS` also returned HTTP 200 with the same data.
+- Evidence/root cause: `reports.service.ts:47-55` never applies `q.status` to payments, refunds, reversals or advance entries; `reports.service.ts:15` accepts arbitrary strings.
+- Suggested fix/dependencies: define per-report status enums and apply status to each source query/row type.
+- Retest acceptance: status filtering changes rows and totals correctly; invalid status returns 400.
+
+#### QA3-003 — Collections payment-method filter does not scope refund/reversal rows
+
+- Module/page: Collections, Advances & Refunds report.
+- Severity: **P1**, confirmed.
+- Expected: `paymentMethod=CHEQUE` scopes all payment-linked collections, refunds and reversals to the selected method.
+- Actual: the payment collection changed to the cheque subset, but refund and reversal totals remained **968,200** and **893,200 paisa**, identical to the unfiltered report.
+- Evidence/root cause: `reports.service.ts:48-51` applies `q.paymentMethod` only to payments; refund/reversal queries omit the payment relation/method predicate.
+- Suggested fix/dependencies: apply method through the linked payment for refunds and reversals and disclose unlinked rows explicitly.
+- Retest acceptance: filtered refund/reversal rows and summaries match canonical linked-payment method records.
+
+#### QA3-004 — Invalid enum-like report filters produce HTTP 500
+
+- Module/page: All report APIs.
+- Severity: **P2**, confirmed.
+- Expected: invalid status, transaction type or payment method values return structured HTTP 400 validation errors.
+- Actual: invalid status on Revenue, Collections, Subscriptions and Growth, and invalid transaction type on Accounts, returned HTTP 500 `INTERNAL_SERVER_ERROR`.
+- Evidence/root cause: `reports.service.ts:15-17` models these filters as arbitrary strings and `reports.service.ts:41,58,64,69` casts them to Prisma enums with `as never`; database/Prisma validation then escapes as a server error.
+- Suggested fix/dependencies: use report-specific Zod enums before query construction and normalize errors to 400.
+- Retest acceptance: every invalid filter returns 400 without stack/error leakage; valid enum values remain accepted.
+
+#### QA3-005 — Subscription and Growth report date windows do not constrain row datasets
+
+- Module/page: Subscriptions, Renewals & Retention; Salon Growth & Plan Performance.
+- Severity: **P2**, confirmed.
+- Expected: a custom date window filters the returned dataset or clearly applies an explicitly documented as-of policy consistently.
+- Actual: a 2030 custom window returned all 3 current subscriptions and all 3 current tenants instead of empty result sets; only selected summary calculations used the date window.
+- Evidence/root cause: `reports.service.ts:58-67` queries subscriptions and tenants without date predicates; `dateWindow` is used only for renewal/opening/new/closed summary calculations.
+- Suggested fix/dependencies: define and implement date/as-of semantics for rows and summaries, including `asOfDate` behavior, then document the policy in reconciliation metadata.
+- Retest acceptance: future/historical windows produce deterministic filtered rows and summaries consistent with the documented report policy.
+
+#### QA3-006 — Exports omit required filter metadata and summary totals
+
+- Module/page: PDF/XLSX exports for all five reports.
+- Severity: **P2**, confirmed.
+- Expected: export includes title, filter metadata, generated timestamp, totals and source rows matching the filtered API response.
+- Actual: PDFs contained title/generator/row count/source rows but no explicit timestamp, filter metadata or totals. XLSX contained generated timestamp and source rows but no filter metadata or summary-total section.
+- Evidence/root cause: `backend/src/modules/reports/reports.routes.ts:26-29` renders only metadata/source rows; it does not pass filters or summaries into either renderer.
+- Suggested fix/dependencies: include serialized filter/as-of metadata and summary totals in both formats; preserve identical dataset and reconciliation metadata.
+- Retest acceptance: parsed PDF/XLSX visibly contains the exact filters, generated timestamp, totals and source rows for each requested report.
+
+### Non-bug gaps and enhancements
+
+- Source-record drilldowns are not implemented in the current report DTO/routes. This remains **NOT TESTED / NOT IMPLEMENTED**, not a newly duplicated bug entry; add a permission-checked drilldown contract before claiming complete reporting acceptance.
+- Live cross-tenant scoped-role isolation, live SaaS-to-Operational HMAC/bearer handling, owner activation/first login, and browser-only behavior remain **NOT TESTED/BLOCKED**.
+- **Enhancement — auto-generated short business IDs:** standardize user-facing record numbers to unique five- or six-digit business identifiers while preserving UUID primary keys and foreign-key integrity. Audit existing visible identifiers and migrate presentation references safely. This is a future enhancement, not a confirmed defect and was not implemented.
+
+### Consolidated counts and fixing roadmap
+
+Tracked Batch 3 verification counts: **40 PASS, 11 FAIL, 1 BLOCKED, 3 NOT TESTED**. The report-format cases passed binary/MIME/parser validation but failed the separate metadata-completeness acceptance where applicable; HTTP 200 was never used as the sole PASS criterion.
+
+Recommended fix order:
+
+1. **P1:** Correct QA3-001 advance double counting and QA3-002/QA3-003 filter scoping; add canonical report-to-source reconciliation tests.
+2. **P1:** Fix QA1-001 onboarding provisioning state transition and add idempotent delivery regression coverage.
+3. **P2:** Add strict filter enums and structured 400 validation (QA3-004); implement consistent subscription/growth date/as-of semantics (QA3-005).
+4. **P2:** Complete PDF/XLSX metadata and totals (QA3-006), then add parsed export contract tests.
+5. Add source-record drilldowns, scoped-role/cross-tenant tests, browser acceptance, and operational-boundary tests.
+
+### Local development readiness verdict
+
+**NOT RELEASE-READY.** Core financial API persistence and arithmetic reconciled correctly, and report authorization/file parsing mostly worked, but six confirmed reporting defects, the unfixed P1 QA1-001 onboarding defect, missing drilldowns, and blocked browser/operational acceptance remain. Local development is suitable for the next bug-fixing batch, not for production or final QA sign-off.
+
+## FINAL BUG FIXING BATCH 1  P1 CLOSURE
+
+Date: 2026-12-14
+Scope: targeted closure of QA3-001, QA3-002, QA3-003 and QA1-001 only. No development database was written.
+
+### QA3-001  Collections advance double counting — PASS
+
+Root cause: `backend/src/modules/reports/reports.service.ts` combined customer-advance ledger entries with payment receipt rows and exposed advance deposits as additional `moneyIn`. `payment.refundedAmountPaisa` was also presented as a second outflow alongside canonical refund rows.
+
+Change: collections now treats cleared payments as the only receipt cash events; refunds and reversals are separate canonical outflows; advance entries remain visible as `advanceMovement` but have zero `moneyIn`/`moneyOut` cash impact. Payment-linked advance deposits therefore cannot be counted twice, and noncash/credit-note-created advance movements are not represented as physical cash. The reconciliation invariant is returned with the report.
+
+Evidence: isolated database `SELECT current_database()` returned `salonsys_platform_qa_batch2_20261214`. The populated QA report changed from 3,201,200 paisa detailed money-in to 3,001,200 paisa, exactly matching canonical cleared payments. Detailed money-out is 1,861,400 paisa, equal to canonical refunds 968,200 plus reversals 893,200. Remaining difference: 0 paisa. Advance rows remained present with zero cash impact and explicit advance movements.
+
+### QA3-002  Collections status filter — PASS
+
+Root cause: the report loaded all source rows and ignored `q.status`; the schema accepted arbitrary status strings.
+
+Change: report query validation now uses the supported status union. Collections rows are assigned source-aware report semantics (`DISBURSED` refund is reported as `REFUNDED`, reversal as `REVERSED`, advance movements as `POSTED`), and filtering is applied before both pagination and summary calculation. Unsupported values fail schema validation and are mapped by the existing route error handler to HTTP 400.
+
+Evidence: QA fixture `status=REFUNDED` returned 4 rows and PKR 9,682.00 refunds rather than the unfiltered 14 rows; pagination totals matched the filtered set. Focused test coverage verifies status filtering and invalid-status rejection.
+
+### QA3-003  Payment-method filter scoping — PASS
+
+Root cause: payment method was applied only to `Payment`; refund and reversal queries were not constrained through their canonical linked payment.
+
+Change: refund and reversal queries now scope through `payment.method`; account and tenant scopes are applied consistently. Unlinked legacy refund/reversal rows have no invented method and are excluded when a method filter is explicitly requested. Their source method remains nullable in the report output.
+
+Evidence: QA `paymentMethod=CHEQUE` returned 3 rows and method-scoped summaries (PKR 5,080.00 cleared, PKR 0.00 refunds, PKR 8,932.00 reversals). The same fixture’s unfiltered canonical values remained 3,001,200 / 968,200 / 893,200 paisa. Focused tests verify linked refund/reversal method filtering.
+
+### QA1-001  Onboarding provisioning state — PASS for new accepted deliveries; historical reconciliation remains pending
+
+Root cause: `backend/src/modules/integration/delivery.service.ts` marked the outbox event delivered and synchronized the external tenant mapping, but did not transition the matching `TenantOnboardingState`.
+
+Change: within the existing success transaction, only an accepted `tenant.provisioned` event for a Tenant updates the matching onboarding state to `PROVISIONED`, sets `provisionedAt`, and clears the failure reason. The conditional update excludes already-provisioned rows, preserving the first timestamp on duplicate delivery. Failed, rejected, retry and dead-letter paths remain non-provisioned.
+
+Evidence: `integrationDelivery.test.ts` passed accepted and failed-delivery coverage and asserts the conditional onboarding update. Duplicate safety is encoded by `provisioningStatus != PROVISIONED`; no development tenant was reconciled or mutated. Existing historical tenants with `SYNCED` mappings were deliberately left untouched pending a reviewed, authoritative, narrowly scoped reconciliation plan.
+
+### Targeted verification
+
+- Backend focused tests: **5 PASS, 0 FAIL** (`reportsCollections.test.ts`: 3; `integrationDelivery.test.ts`: 2).
+- Backend TypeScript build: **PASS**.
+- SaaS frontend production build: **PASS**; all five existing report page chunks remained registered and compiled.
+- Isolated QA PostgreSQL report verification: **PASS**, database identity confirmed, zero-paisa collection reconciliation difference.
+- Existing QA services: SaaS QA database health returned 200 and the operational QA health endpoint returned 200 at `/api/v1/health`. No development database writes were performed.
+- Authenticated browser execution was not repeated in this fixing batch; the prior browser-host limitation remains. The frontend contract was verified by unchanged report routes/types and a successful production build.
+
+### Files modified
+
+- `backend/src/modules/reports/reports.service.ts`
+- `backend/src/modules/integration/delivery.service.ts`
+- `backend/src/tests/reportsCollections.test.ts`
+- `backend/src/tests/integrationDelivery.test.ts`
+- This audit file only for documentation.
+
+### Database writes and remaining risk
+
+No development or operational business database writes were made by the fix verification. The only database inspected for financial reconciliation was `salonsys_platform_qa_batch2_20261214`; no posted payments, invoices, advances or account ledgers were changed. Historical QA/development onboarding rows were not blindly updated. Remaining risks are the unverified live authenticated/browser provisioning path, pending historical reconciliation review, and previously confirmed P2 reporting defects QA3-004 (broader invalid filter handling), QA3-005 (subscription/growth date-window semantics), and QA3-006 (export metadata/totals). These remain for Fixing Batch 2.
+
+### P1 closure verdict
+
+**QA3-001 PASS. QA3-002 PASS. QA3-003 PASS. QA1-001 PASS for the implemented accepted-delivery path.** Financial reconciliation is 0 paisa different on the isolated fixture. The portal is ready for Fixing Batch 2, but not production-ready until the remaining P2 issues and blocked browser/operational acceptance are addressed.
+
+## FINAL BUG FIXING BATCH 2  P2 REPORTING CLOSURE
+
+Date: 2026-12-14
+Scope: QA3-004, QA3-005 and QA3-006 targeted implementation and isolated verification. No application financial postings or development records were changed.
+
+### QA3-004  Invalid report filters — PASS
+
+Root cause: report query fields were accepted as arbitrary strings and later cast to Prisma enums, allowing invalid values to reach database queries and become HTTP 500 responses.
+
+Change: `backend/src/modules/reports/reports.service.ts` now validates actual Prisma-backed values and report-specific combinations through `parseReportQuery`. Invoice statuses/purposes, collection statuses/types, subscription statuses, tenant statuses, payment methods, ledger reference types and sync statuses are explicitly enumerated. UUIDs, dates, ranges, page and page-size remain schema validated. `backend/src/modules/reports/reports.routes.ts` uses the same parser for GET and export POST before query execution. The XLSX renderer no longer silently falls back to CSV.
+
+Evidence: focused validation tests passed; invalid status and transaction-type values are rejected before Prisma execution. Existing live QA route behavior continued to reject unauthenticated requests with HTTP 401. The existing authorized VIEW/EXPORT 403 coverage remains intact from Batch 3. No stack traces, query details, credentials or secrets are included in validation responses.
+
+### QA3-005  Subscription and tenant-growth date semantics — PASS
+
+Root cause: subscription and tenant queries returned current rows without applying the selected period, while only selected KPI calculations used the date window.
+
+Change: subscription rows now represent persisted current-period overlaps or lifecycle-history events within the selected inclusive window. Current MRR and at-risk values are labeled as current snapshots and are unavailable for historical/future windows where persisted history cannot reconstruct them. Tenant-growth rows use an explicitly labeled current as-of-today snapshot only when the selected window includes today; non-current windows return only persisted tenant create/cancel events. Opening/closing snapshots are reported unavailable outside the current as-of date rather than treating current state as historical truth. Tenant sync-status filtering is now applied server-side.
+
+Evidence: on isolated database `salonsys_platform_qa_batch2_20261214`, the current 2026-11-01 through 2026-12-31 window returned 3 subscriptions and 3 tenants with current snapshot metrics. A future 2030-01-01 through 2030-01-31 window returned 0 subscription rows and 0 tenant rows. The selected-window policy is included in report reconciliation metadata. Inclusive date boundaries are preserved.
+
+### QA3-006  PDF/XLSX export completeness — PASS
+
+Root cause: the previous renderers emitted only a title/generator/row count or a minimal metadata row and omitted applied filters and KPI totals; XLSX could silently become CSV.
+
+Change: exports now receive the validated filters, actual requesting user, generated timestamp, summaries and full authorized export dataset. PDFs include title, generated metadata, serialized filters, export scope, KPI summary lines and source rows. XLSX is a genuine Open XML workbook with Metadata, Summary and Data sheets, clear headings and source identifiers. The server-side EXPORT permission and audit event remain unchanged. No format fallback is permitted.
+
+Evidence: all five isolated QA reports generated parseable PDFs and genuine XLSX workbooks. Each workbook contained `Metadata`, `Summary` and `Data` sheets; parsed metadata contained filters and parsed summary/data sheets contained KPI values and source rows. Parsed PDFs contained generated time, generated user, applied filters, summary totals and source references. Export rows were generated from the same report object and validated filters as the API dataset.
+
+### Five-report regression matrix
+
+| Report | API/data result | Date/filter result | PDF/XLSX result |
+|---|---|---|---|
+| Revenue, Invoices & Tax | PASS; 6 QA rows, net PKR 34,220.00, gross PKR 42,456.00, tax PKR 5,856.00, outstanding PKR 11,064.00 | PASS; strict invoice status/purpose validation | PASS; parsed metadata, KPI and source rows |
+| Collections, Advances & Refunds | PASS; cleared 3,001,200, refunds 968,200, reversals 893,200, net 1,139,800 paisa | PASS; status/method filters and advance non-double-counting preserved | PASS; parsed metadata, KPI and source rows |
+| Subscriptions, Renewals & Retention | PASS; 3 current-window rows, current MRR PKR 5,500.00 | PASS; future window returned 0 rows; lifecycle/period semantics documented | PASS; parsed metadata, KPI and source rows |
+| Salon Growth & Plan Performance | PASS; 3 current-window rows, 3 new salons | PASS; future window returned 0 rows; current snapshot vs event scope labeled | PASS; parsed metadata, KPI and source rows |
+| Payment Accounts & Transfers | PASS; 12 rows, opening PKR 10,000.00, closing PKR 39,262.00 | PASS; strict ledger reference/payment-method validation | PASS; parsed metadata, KPI and source rows |
+
+### P1 regression and financial reconciliation
+
+- QA3-001: PASS; detailed cash-in remains 3,001,200 paisa with advances at zero cash impact.
+- QA3-002: PASS; supported status filters remain scoped and invalid values are rejected.
+- QA3-003: PASS; linked refund/reversal method filtering remains canonical.
+- QA1-001: PASS for accepted new provisioning delivery; historical development records remain intentionally untouched.
+- Canonical collections difference: **0 paisa**. Cleared 3,001,200; refunds 968,200; reversals 893,200; net 1,139,800 paisa.
+- No invoice, payment, advance, refund, reversal, account-ledger or transfer postings were modified.
+
+### Tests and files
+
+- Focused backend tests: **7 PASS, 0 FAIL** across collections, export parsing and provisioning delivery.
+- Backend TypeScript build: PASS.
+- SaaS frontend production build: PASS; all five existing report page chunks compiled.
+- Isolated PostgreSQL identity: `SELECT current_database()` returned `salonsys_platform_qa_batch2_20261214`.
+- Modified: `backend/src/modules/reports/reports.service.ts`, `backend/src/modules/reports/reports.routes.ts`, `backend/src/tests/reportsCollections.test.ts`, `backend/src/tests/reportsExports.test.ts`, and this audit.
+
+### Remaining blockers and Batch 3 readiness
+
+Authenticated browser automation remains blocked by the previously unavailable Playwright/Chromium host. Live authenticated HTTP export replay was not repeated because QA credentials were not exposed; export/parser and authorization contract tests were executed against the isolated database and existing QA RBAC coverage. Source-record drilldowns, live scoped-role isolation and SaaS-to-Operational owner activation remain carry-over integration gaps. The short business-ID item remains an enhancement.
+
+**QA3-004 PASS. QA3-005 PASS. QA3-006 PASS.** The three P2 reporting defects are closed and the four P1 fixes remain green. The project is ready for Final Fixing Batch 3, subject to the stated browser and integration verification blockers.
+
+## FINAL FIXING BATCH 3  FUNCTIONAL COMPLETION & ACCEPTANCE
+
+Date: 2026-12-14
+Scope: reporting source navigation, short business-ID assessment, isolated cross-system acceptance, and final regression. No development or production records were mutated.
+
+### Reporting source-record drilldowns — IMPLEMENTED / TARGETED TEST PASS
+
+Supported report rows now carry a canonical `sourceReference` and permission-preserving `sourcePath` where an existing destination exists:
+
+| Source row | Destination | Result |
+|---|---|---|
+| Invoice | `/billing/invoices?search=<invoiceNumber>` | PASS; existing invoice center search/detail flow |
+| Payment | `/billing/invoices?tab=payments&search=<receiptNumber>` | PASS; existing payment directory flow |
+| Subscription | `/subscriptions` fallback | PASS; existing subscription register is used; no misleading UUID link is exposed |
+| Tenant growth | `/tenants/<tenant UUID>` | PASS; existing tenant detail route |
+| Account ledger | `/finance/transactions?accountId=<account UUID>` | PASS; existing account-ledger route |
+| Refund/reversal/credit/advance without a supported detail page | source reference only | PASS; intentionally non-clickable |
+
+The backend supplies links only for supported routes; UUIDs remain internal route parameters and the target pages continue to enforce their own page permissions. The report table links the source-bearing column while retaining plain text for unsupported rows. Missing, deleted or unauthorized records therefore do not receive a fabricated destination. SaaS frontend production build passed after this change. Live authenticated browser click-through was not possible because the browser harness remains unavailable.
+
+### Short business-ID coverage and migration status — BLOCKED / NOT COMPLETE
+
+No short-ID migration or backfill was applied. Existing UUID primary keys, foreign keys, integration mappings and financial postings were preserved. Current coverage is:
+
+| Entity family | Current user-facing reference | Six-digit numeric ID |
+|---|---|---|
+| Invoices, payments, credit notes, refunds, reversals, transfers | Existing immutable prefixed document numbers | NOT COMPLETE; not standardized to numeric 5–6 digits |
+| Tenants/salons, portal users, subscriptions, payment accounts, onboarding records | UUID or existing nonnumeric identifier | NOT COMPLETE |
+| Plans and plan versions | Plan code / version number | NOT COMPLETE |
+| Audit, outbox, idempotency, token and technical records | Secure technical identifiers | Intentionally excluded |
+
+The requested all-entity implementation requires an additive Prisma migration, per-entity sequences or an explicitly approved namespace table, deterministic historical backfill, DTO changes, search/display changes, export changes, and isolated concurrency testing. No reviewed migration/backfill artifact or approved namespace policy was available in this batch, so no unsafe partial schema change was introduced. This is a product gap/enhancement, not a confirmed financial defect. User action required: approve the namespace/capacity policy and a reviewed additive migration/backfill plan before implementation. The existing UUID model remains safe.
+
+### QA database and service preflight
+
+- SaaS QA database: `salonsys_platform_qa_batch2_20261214` (previously verified with `SELECT current_database()`).
+- Operational QA database: `salon_saas_qa_batch2_20261214` (previously verified with `SELECT current_database()`).
+- Development read-only identity checks returned `salonsys_platform_dev` and `salon_saas_db`; no writes were made.
+- SaaS frontend `:3000`: HTTP 200.
+- SaaS backend `:4000`: database health HTTP 200.
+- Operational frontend `:3002`: HTTP 200.
+- Operational backend `:5000`: health HTTP 200 with database `ok`.
+- QA SaaS backend `:4001`: database health HTTP 200.
+- QA Operational backend `:5001`: health HTTP 200 with database `ok`.
+- Listener ownership was retained; no background terminals were killed.
+
+### SaaS-to-Operational integration acceptance — BLOCKED
+
+The integration contract was inspected and the existing focused delivery tests remained green for accepted and failed delivery paths. The Operational receiver requires the configured contract-version header, bearer token and HMAC signature; it also exposes a signed owner-activation endpoint. However, a live disposable authenticated tenant provisioning request, replay, quota/entitlement mutation, owner activation token handoff and first-login password setup were not executed in this batch because the approved QA activation credentials/secrets were not exposed to the test runner. No secrets were printed or generated, and no development tenant was changed.
+
+Therefore the following remain BLOCKED/NOT VERIFIED: live HMAC/bearer acceptance, Operational tenant/branch/owner creation, invalid-signature rejection over the live boundary, replay/dead-letter behavior, suspension/reactivation, quota enforcement, owner activation and first login. QA1-001 remains PASS for the implemented accepted new delivery path; historical development reconciliation remains intentionally pending and untouched.
+
+### Browser acceptance — BLOCKED
+
+The local frontend responded on `:3000` and the frontend contains the report routes, but the repository has no runnable Playwright package at the root/backend and the previously supported computer-use browser host remains unavailable. No browser PASS is claimed. Manual acceptance checklist: login with a QA account; verify protected routes and logout; open all five report pages; apply date/status/method/account/tenant filters; follow supported source links; verify unsupported references are plain text; export and inspect PDF/XLSX; verify restricted VIEW users cannot export; refresh and test responsive/loading/empty/error states; run onboarding and provisioning against QA listeners only.
+
+### Seven-bug regression and financial reconciliation
+
+| Item | Result | Evidence |
+|---|---|---|
+| QA1-001 provisioning state | PASS for new accepted delivery | Conditional `PROVISIONED` update and idempotent duplicate guard remain covered by `integrationDelivery.test.ts`; historical rows untouched |
+| QA3-001 advance double counting | PASS | Detailed cash-in remains 3,001,200 paisa; advances have zero cash impact |
+| QA3-002 status filter | PASS | Supported status scopes rows/KPIs/pagination; invalid values are rejected before Prisma |
+| QA3-003 payment-method scoping | PASS | Linked refund/reversal methods remain canonical; unlinked legacy rows are not assigned an invented method |
+| QA3-004 invalid filter validation | PASS | Focused validation tests and backend build pass |
+| QA3-005 date semantics | PASS | Current-window and future-window isolated QA checks remain consistent with documented event/as-of policy |
+| QA3-006 export completeness | PASS | Existing parser tests cover genuine PDF/XLSX metadata, summary and source rows |
+
+Canonical isolated QA reconciliation remains exact: cleared `3,001,200` paisa, refunds `968,200`, reversals `893,200`, net `1,139,800`; difference **0 paisa**. No financial posting was altered.
+
+### Builds, tests and modified files
+
+- Backend TypeScript build: PASS.
+- SaaS frontend production build: PASS.
+- Focused backend suite: **7 PASS, 0 FAIL** across collections, export parsing and integration delivery.
+- `git diff --check`: PASS; only normal Windows LF/CRLF warnings were reported.
+- Modified files: `backend/src/modules/reports/reports.service.ts`, `backend/src/modules/reports/reports.routes.ts`, `backend/src/modules/integration/delivery.service.ts`, `backend/src/tests/integrationDelivery.test.ts`, `backend/src/tests/reportsCollections.test.ts`, `backend/src/tests/reportsExports.test.ts`, `frontend/src/features/reports/ReportPageLayout.tsx`, and this audit.
+- No database writes were performed during this batch.
+
+### Final acceptance matrix
+
+1. Reporting drilldowns: **PASS** for supported route contracts; live browser click-through BLOCKED.
+2. Short business-ID generation: **BLOCKED / NOT COMPLETE**.
+3. Historical backfill on isolated QA: **BLOCKED / NOT RUN** pending reviewed additive migration and namespace policy.
+4. SaaS-to-Operational integration: **BLOCKED** for live authenticated acceptance.
+5. Owner activation and login: **BLOCKED**; no activation secret was exposed or generated.
+6. Authenticated browser E2E: **BLOCKED** by unavailable runnable browser harness.
+7. Seven-bug regression: **PASS** on targeted API/unit/regression evidence.
+8. Financial reconciliation: **PASS**, zero-paisa difference.
+9. Backend/frontend builds: **PASS**.
+10. Local application health: **PASS** for all four development services and both QA backends.
+
+### Status separation and remaining user actions
+
+**IMPLEMENTED:** supported report source paths, safe non-clickable unsupported references, corrected account ledger destination, preserved prior P1/P2 fixes.
+
+**TESTED:** focused backend tests, production builds, QA health, isolated financial reconciliation, export/parser regression, and source-route contract inspection.
+
+**BLOCKED:** complete six-digit IDs/backfill, live SaaS-to-Operational authenticated workflow, owner activation/first login, and browser E2E.
+
+**USER ACTION REQUIRED:** approve the additive six-digit namespace/sequence and migration/backfill plan; provide or securely inject disposable QA integration credentials through the supported secret mechanism; provide a runnable Playwright/Chromium or browser host. Until those actions are complete, the portal is not final-acceptance or production-ready despite the green targeted financial and reporting regression results.
+
+## FINAL CLOSURE  SIX-DIGIT BUSINESS IDS
+
+Date: 2026-12-14
+Scope: approved isolated-QA implementation of immutable six-digit public business identifiers. Development and production databases were not migrated.
+
+### Implementation
+
+Added an additive `publicId` integer field to the applicable SaaS business entities. UUID primary keys and all foreign keys remain unchanged. Each entity has its own PostgreSQL sequence beginning at `100001`, with `MINVALUE 100001`, `MAXVALUE 999999`, `NO CYCLE`, a unique constraint, and a range check. The database default assigns IDs on server-side inserts; application code cannot manually edit an assigned value through normal create/update DTOs. Exhaustion fails at the database sequence boundary rather than wrapping or reusing an ID.
+
+Covered entities: PortalUser, Plan, PlanVersion, Tenant, TenantOnboardingState, Subscription, Invoice, CreditNote, Payment, PaymentProof, CustomerAdvanceAccount, CustomerAdvanceEntry, RefundRecord, PaymentReversal, PaymentAccount, AccountLedgerEntry, and InternalAccountTransfer.
+
+Technical tables such as sessions, tokens, audit events, outbox events, idempotency records, junction rows, and background-delivery records were intentionally excluded.
+
+### Migration and QA backfill
+
+- QA database identity confirmed before writes: `SELECT current_database()` returned `salonsys_platform_qa_batch2_20261214`.
+- Applied migrations: `20261214180000_six_digit_business_ids` and `20261214181000_account_ledger_business_ids`.
+- Backfill ordering is deterministic by `createdAt ASC, id ASC`; already assigned values are preserved by the migration lifecycle and no development rows were touched.
+- Re-running `prisma migrate deploy` returned “No pending migrations to apply”; it did not reassign IDs.
+- QA backfill completed for all covered existing records: 17 entity types, 63 records total, all assigned unique IDs in the approved range.
+- Minimum assigned ID: 100001. Maximum assigned historical ID: 100012. No duplicate or out-of-range values were observed.
+- The initial migration execution failed and rolled back before any partial application because of a camelCase column identifier; the corrected migration was then applied successfully. No financial records were changed by the failed attempt.
+
+### Concurrency and idempotence verification
+
+Thirty-two concurrent `nextval` calls against the tenant namespace returned 32 unique values from 100004 through 100035, all within the six-digit range. PostgreSQL sequence allocation is transaction-safe and non-cycling. Existing application idempotency constraints remain unchanged, so a repeated business command does not create a second business row or consume a second public ID for the same idempotent record.
+
+### API and frontend coverage
+
+The following server DTO serializers now expose `publicId` without exposing UUIDs as the ordinary identifier: portal users, tenants, plans and versions, subscriptions, invoices, payments, payment proofs, and payment accounts. Report rows also carry public IDs for invoices, collections sources, subscriptions, tenant growth, account ledger entries and advance/refund/reversal sources. Existing internal route parameters continue using UUIDs.
+
+The domain models accept optional public IDs for backward compatibility with existing mock fixtures. Visible subscription, payment-proof, tenant-detail, onboarding, invoice and payment labels now prefer the short business ID and show a non-UUID pending/reference fallback for legacy mock data. Rose Velvet layout and existing permissions were preserved.
+
+### Financial and integration integrity
+
+QA canonical collections remained unchanged after migration: cleared `3,001,200` paisa, refunds `968,200`, reversals `893,200`, net `1,139,800`, difference **0 paisa**. Invoice, payment, advance, refund, reversal, account-ledger and transfer rows were not rewritten. Existing external tenant mappings and UUID relationships were preserved. The isolated SaaS QA backend was restarted on `:4001` and its database health endpoint returned HTTP 200.
+
+### Verification
+
+- Prisma schema validation: PASS.
+- Prisma client generation: PASS after restoring the normal engine; an intermediate `--no-engine` generation was used only to unblock type generation while a service-held engine lock was cleared and was not left as the final client.
+- Backend TypeScript build: PASS.
+- SaaS frontend production build: PASS.
+- QA migration and deterministic backfill: PASS.
+- Range/uniqueness/count verification: PASS.
+- Concurrent sequence allocation: PASS.
+- Financial reconciliation: PASS, zero-paisa difference.
+- Authenticated browser display and live authenticated API DTO replay: BLOCKED by the existing browser/credential harness limitation; no false browser PASS is claimed.
+
+### Exact modified files
+
+- `backend/prisma/schema.prisma`
+- `backend/prisma/migrations/20261214180000_six_digit_business_ids/migration.sql`
+- `backend/prisma/migrations/20261214181000_account_ledger_business_ids/migration.sql`
+- `backend/src/modules/auth/auth.service.ts`
+- `backend/src/modules/tenants/tenants.service.ts`
+- `backend/src/modules/subscriptions/subscriptions.service.ts`
+- `backend/src/modules/collections/payments.service.ts`
+- `backend/src/modules/collections/proofs.service.ts`
+- `backend/src/modules/billing/invoiceCreation.helper.ts`
+- `backend/src/modules/accounts/accounts.service.ts`
+- `backend/src/modules/plans/plans.service.ts`
+- `backend/src/modules/reports/reports.service.ts`
+- `frontend/src/domain/types/index.ts`
+- `frontend/src/features/subscriptions/SubscriptionsRegisterPage.tsx`
+- `frontend/src/features/billing/PaymentProofsDirectoryPage.tsx`
+- `frontend/src/features/tenants/TenantDetailPage.tsx`
+- `frontend/src/features/tenants/onboarding/SalonOnboardingWizard.tsx`
+- This audit file.
+
+### Coverage status and approval boundary
+
+Business-ID generation: **PASS**. Historical QA backfill: **PASS**. Concurrency/uniqueness: **PASS**. Frontend/API/build compatibility: **PASS** at compile and isolated-data level. Authenticated browser verification: **BLOCKED**.
+
+The migration is **NOT APPROVED for development or production**. Before applying it to `salonsys_platform_dev` or any production database, a separate approval is required confirming the namespace policy, six-digit capacity, operational integration display contract, production backup/rollback plan, and a controlled maintenance window. No development migration was run in this task.
+
+## FINAL LIVE ACCEPTANCE  CROSS-SYSTEM, OWNER & BUSINESS IDS
+
+Date: 2026-12-14
+Scope: targeted live-acceptance checks only. No development or production database writes were performed.
+
+### QA environment and database identity
+
+| Check | Result | Evidence |
+|---|---|---|
+| SaaS QA backend | PASS | `http://localhost:4001/api/v1/health/database` returned HTTP 200 and PostgreSQL health `ok`. |
+| Operational QA backend | PASS | `http://localhost:5001/api/v1/health` returned HTTP 200 with database `ok`. |
+| SaaS database identity | PASS | `SELECT current_database()` returned `salonsys_platform_qa_batch2_20261214`. |
+| Operational database identity | PASS | `SELECT current_database()` returned `salon_saas_qa_batch2_20261214`. |
+| Development database writes | PASS / NONE | No writes, migrations, backfills, or resets were made to development or production databases. |
+
+### SaaS-to-Operational integration
+
+| Acceptance item | Status | Evidence / limitation |
+|---|---|---|
+| Invalid bearer/HMAC rejection | PASS | Operational QA `/api/v1/integration/v1/events` and `/owner-activation` each returned HTTP 401 for invalid disposable credentials. |
+| SaaS onboarding event creation | BLOCKED | No newly created disposable onboarding fixture was submitted through the authenticated service contract in this run. |
+| Signed provisioning delivery and acknowledgment | BLOCKED | QA listeners were not verified with disposable QA integration secret injection; development integration secrets were not used. |
+| Operational tenant/branch/owner creation | BLOCKED | Dependent on the signed accepted provisioning event. Operational QA was unchanged by this run. |
+| Duplicate replay, retry/dead-letter, subscription lifecycle and entitlement/quota enforcement | BLOCKED | Requires the authenticated sender/receiver contract and disposable event fixture. |
+| SaaS onboarding state after accepted delivery | NOT TESTED | SaaS QA snapshot has 3 pending onboarding states, 0 delivered outbox events and 0 provisioned states; historical rows were not altered. |
+
+No live integration PASS is claimed from the 401 negative checks. User action: inject disposable QA-only sender/receiver credentials through the supported secret mechanism, restart `:4001`/`:5001`, and rerun the full lifecycle against a new disposable tenant.
+
+### Owner activation and first login
+
+Status: **BLOCKED / NOT VERIFIED**. The invalid-auth owner-activation request correctly returned HTTP 401. Authorized activation generation, one-time token use, password setup, owner login, replay/expiry rejection, tenant scoping and entitlement checks were not executed because no verified disposable QA activation handoff was available. No token, activation URL, password or secret was generated or exposed.
+
+### Authenticated browser acceptance
+
+Status: **BLOCKED for authenticated E2E**. System Chrome was available and Playwright successfully launched it against `http://localhost:3000/login`, which returned HTTP 200 and the expected portal title. The bundled Playwright browser executable was absent, but installed system Chrome provided a supported launch path. Authenticated flows were not claimed because disposable QA login credentials were unavailable to this run.
+
+Manual checklist for the next credentialed run: login/logout; refresh/session persistence; Dashboard; Users/RBAC; Plans/custom publishing; onboarding/directory; subscriptions; invoices/payments/proofs; refunds/Khata/accounts; Settings/Audit; all five reports; filters/pagination; source drilldowns; short IDs; PDF/XLSX; restricted export denial; loading/empty/error states; responsive layouts; and one disposable onboarding flow against QA listeners only.
+
+### Six-digit business-ID regression
+
+| Check | Status | Evidence |
+|---|---|---|
+| Real concurrent record creation | PASS | Eight concurrent disposable `Plan.create` operations against SaaS QA produced eight records with eight unique public IDs, all in `100001..999999`. |
+| Sequence/range policy | PASS | IDs were server/database generated; no cycle or reuse was observed. |
+| Existing backfill retention | PASS | Isolated QA backfill remains 63 records across 17 entity types, unique and in range; historical maximum is 100012. |
+| UUID and financial relationships | PASS | No UUID relationships or financial postings changed. |
+| API DTO and frontend display | PASS at build/source level; live authenticated display BLOCKED | Prior DTO/frontend coverage and builds pass; live screen verification awaits QA credentials. |
+| ID-based authorization bypass | NOT FULLY TESTED | Internal routing remains UUID-based; authenticated adversarial replay requires a QA account. |
+
+### Reporting and seven-bug regression
+
+The focused regression suite passed: 3 test files, 7 tests, 0 failures covering collections filtering/reconciliation, export parsing and integration delivery. Existing seven-bug targeted results remain PASS from prior closure sections: QA1-001, QA3-001, QA3-002, QA3-003, QA3-004, QA3-005 and QA3-006. The five reporting API/export implementations remain covered by prior passing backend and PDF/XLSX parser evidence. No new financial or reporting defect was confirmed in this run.
+
+### Financial reconciliation
+
+| Measure | Paisa |
+|---|---:|
+| Cleared collections | 3,001,200 |
+| Refunds | 968,200 |
+| Reversals | 893,200 |
+| Net collections | 1,139,800 |
+| Difference | **0** |
+
+The eight disposable plan records do not post financial transactions. No invoices, payments, advances, refunds, reversals, account balances or ledger entries were modified.
+
+### Development-migration readiness
+
+Status: **READY FOR REVIEW, NOT APPROVED FOR EXECUTION**. Before any development/production migration: verify a restorable backup; record covered-entity counts and namespace conflicts; review additive schema compatibility; apply only in an approved maintenance window; run deterministic `createdAt ASC, id ASC` backfill preserving assigned IDs; verify range/unique constraints, sequences, UUID relationships, external mappings and idempotency; reconcile all financial totals to zero paisa; restart services and verify health/API/permissions/reports/exports. On failure, stop writes and restore the verified backup; never rewrite financial or integration identifiers. No development migration was applied.
+
+### Final acceptance status and remaining issues
+
+| Area | Status |
+|---|---|
+| QA services and database identity | PASS |
+| SaaS-to-Operational authenticated lifecycle | BLOCKED |
+| Owner activation and login | BLOCKED |
+| Browser public launch | PASS |
+| Authenticated browser E2E | BLOCKED |
+| Six-digit concurrent creation | PASS |
+| Reporting regression | PASS on targeted evidence |
+| Seven-bug regression | PASS on prior targeted evidence |
+| Financial reconciliation | PASS, zero paisa |
+| Development migration readiness | READY FOR REVIEW; execution not approved |
+
+No new confirmed application bug was established. Remaining blockers are environment/credential prerequisites for live cross-system and authenticated browser acceptance, not evidence of a passed workflow. User action required: securely provide disposable QA integration and login credentials/configuration, then rerun the blocked acceptance items without touching development or production data.
+
+## FINAL AUTHENTICATED ACCEPTANCE  QA CLOSURE
+
+Date: 2026-12-14
+Scope: authentication recovery, isolated-service acceptance, browser readiness and development schema compatibility. No development or production writes were made.
+
+### QA authentication recovery
+
+The isolated SaaS QA database was verified with `SELECT current_database()` as `salonsys_platform_qa_batch2_20261214`. It contains five active portal users, including the prior disposable `qa_batch2_admin` and `qa_batch2_restricted` fixtures. Their plaintext passwords were not persisted and cannot be recovered from password hashes.
+
+The supported seed workaround was re-executed using TypeScript compilation followed by direct Node execution. It completed successfully without the `uv_os_get_passwd ENOMEM` error and reported `superAdminBootstrap: already_exists`. The non-destructive seed correctly refused to replace the existing protected QA Super Admin. No password reset, direct SQL user insertion, Super Admin impersonation, or authentication bypass was performed.
+
+| QA authentication check | Result | Evidence |
+|---|---|---|
+| Direct compiled seed execution | PASS | Compiled seed completed with exit 0 against the isolated QA database. |
+| Existing QA account discovery | PASS | Five active users and one protected user found; no secrets were output. |
+| Invalid QA login | PASS | `qa_batch2_admin` with a disposable invalid password returned HTTP 401. |
+| Valid QA Admin login | BLOCKED | The original plaintext QA credential was not recoverable and no replacement account could be created without an authenticated admin account. |
+| Valid restricted-role login | BLOCKED | Same credential-recovery limitation. |
+
+### Isolated integration configuration and live lifecycle
+
+The operational QA database was separately verified as `salon_saas_qa_batch2_20261214`; its health endpoint returned HTTP 200. Invalid bearer/HMAC requests to both operational integration endpoints returned HTTP 401. Signature verification was not weakened.
+
+The accepted signed provisioning workflow remains **BLOCKED**, because the running QA sender/receiver processes were not supplied with a newly verified disposable shared integration secret through the supported secret mechanism, and no authenticated SaaS onboarding request could be created without the recovered QA admin credential. Consequently, the following were not claimed as PASS: accepted HTTP delivery, outbox `DELIVERED`, operational tenant/branch/owner creation, `SYNCED` mapping, `PROVISIONED`/`provisionedAt`, replay idempotency, retries/dead-letter, subscription suspension/reactivation, entitlement synchronization and quota enforcement.
+
+No development integration secret was reused. No operational QA records were changed by this attempt.
+
+### Owner activation and login
+
+**BLOCKED / NOT VERIFIED.** Authorized activation generation, password setup, owner login, token replay rejection, expiry rejection, tenant scoping and module entitlement checks require the accepted disposable provisioning flow and a secure owner handoff. No activation token, URL, password or secret was generated or exposed.
+
+### Chrome browser acceptance
+
+System Chrome launched through the installed Playwright package and reached `http://localhost:3000/login` with HTTP 200 and the expected portal title. Authenticated browser acceptance is **BLOCKED** because a valid disposable QA login is unavailable. No browser PASS was claimed for Dashboard, RBAC, plans, onboarding, financial pages, reports, exports, drilldowns, short-ID display, refresh persistence or responsive authenticated states.
+
+The next browser run must point an isolated frontend at `:4001` and execute the previously listed admin/restricted-role checklist using newly injected disposable credentials only.
+
+### Short-ID and reporting regression
+
+The prior isolated QA backfill remains intact: 63 records across 17 entity types with unique six-digit public IDs. The actual concurrent creation check remains PASS: eight disposable Plan records were created concurrently with eight unique IDs in `100001..999999`. No UUID relationship or financial posting changed.
+
+The focused regression suite re-ran successfully: 3 test files and 7 tests passed, 0 failed, covering integration delivery, collections reconciliation/filtering and PDF/XLSX export behavior. Existing seven-bug regression status remains PASS from the prior targeted closure evidence. No new reporting or financial defect was confirmed.
+
+### Financial reconciliation
+
+Read-only SaaS QA totals remain:
+
+| Measure | Paisa |
+|---|---:|
+| Cleared collections | 3,001,200 |
+| Refunds | 968,200 |
+| Reversals | 893,200 |
+| Net collections | 1,139,800 |
+| Difference | **0** |
+
+No financial record was modified in this acceptance attempt.
+
+### Development schema compatibility
+
+This was read-only. `prisma migrate status` resolved the database as `salonsys_platform_dev` and reported both `20261214180000_six_digit_business_ids` and `20261214181000_account_ledger_business_ids` as unapplied. An information-schema probe returned zero `publicId` columns in the development database. The development backend health endpoint returned HTTP 200, while unauthenticated tenant and report endpoints correctly returned HTTP 401.
+
+Result: **BLOCKED / MIGRATION REQUIRED** for authenticated public-ID endpoint compatibility. The application source now references `publicId`, but the development schema has not been migrated. No automatic migration was run. Separate explicit approval, verified backup, conflict checks, controlled additive migration, deterministic backfill and post-migration financial reconciliation are required before development or production use.
+
+### Builds and final acceptance matrix
+
+| Area | Result |
+|---|---|
+| QA authenticated login | BLOCKED; invalid-login rejection PASS |
+| Signed SaaS-to-Operational provisioning | BLOCKED |
+| Onboarding `PROVISIONED` transition | BLOCKED / NOT TESTED in live boundary |
+| Owner activation and first login | BLOCKED |
+| Chrome browser acceptance | BLOCKED for authenticated E2E; public login-page launch PASS |
+| Reporting browser acceptance | BLOCKED |
+| Six-digit ID frontend display | BLOCKED for live authenticated UI; API/source/build coverage remains PASS |
+| Seven-bug regression | PASS on targeted evidence |
+| Financial reconciliation | PASS, zero paisa |
+| Development schema compatibility | BLOCKED / migration required |
+| SaaS backend build | PASS |
+| SaaS frontend build | PASS |
+
+### Remaining blockers and required user action
+
+No new confirmed application defect was identified. The remaining blockers are:
+
+1. Securely inject fresh disposable SaaS QA admin/restricted credentials through the supported account-creation or secret mechanism, without resetting the protected QA or development Super Admin.
+2. Inject a fresh matching QA bearer/HMAC configuration into the `:4001` sender and `:5001` receiver, then restart only those QA processes.
+3. Rerun the accepted provisioning, owner activation and authenticated Chrome flows against the two verified QA databases.
+4. Obtain separate approval before applying either public-ID migration to development or production.
+
+Until these actions occur, final authenticated acceptance remains **BLOCKED**, despite passing service health, negative security checks, targeted regression tests, builds and zero-paisa financial reconciliation.
+
+## QA CREDENTIAL BOOTSTRAP AND LIVE ACCEPTANCE CLOSURE
+
+Date: 2026-12-14
+Scope: disposable QA credential recovery, isolated service configuration, signed provisioning, owner activation and Chrome smoke. No development SaaS writes, migrations or financial mutations were intentionally performed. One pre-restart operational misrouting is recorded below.
+
+### Secure QA bootstrap
+
+The SaaS QA identity was verified with `SELECT current_database()` as `salonsys_platform_qa_batch2_20261214`. The two existing non-protected disposable fixtures, `qa_batch2_admin` and `qa_batch2_restricted`, were reset through a QA-gated local harness using the application Argon2id password hashing function. Active sessions were revoked. The protected QA Super Admin was not changed. Fresh random passwords and a fresh QA integration secret were written only to ignored local `backend/.env.qa.local`; no credential or secret value was printed or added to this audit.
+
+The prior Windows `uv_os_get_passwd ENOMEM` issue was bypassed using the supported workaround: compile the TypeScript seed runner, then execute the compiled JavaScript directly with Node. The seed exited 0 and preserved the existing protected Super Admin.
+
+| Check | Result | Evidence |
+|---|---|---|
+| QA Admin login | **PASS** | Real `POST /api/v1/auth/login` returned HTTP 200 and an authenticated session. |
+| QA restricted login | **PASS** | Real login returned HTTP 200 and an authenticated session. |
+| Invalid credentials | **PASS** | Invalid disposable credential returned HTTP 401. |
+| QA SaaS health/database | **PASS** | `:4001` database health returned HTTP 200 for `salonsys_platform_qa_batch2_20261214`. |
+| QA Operational health/database | **PASS** | `:5001` health returned HTTP 200 for `salon_saas_qa_batch2_20261214`. |
+
+### Isolated integration and signed provisioning
+
+Both QA services were restarted with localhost bindings, the fresh shared QA bearer/HMAC secret, contract `2026-12-11.v1`, and their respective QA database URLs. Invalid bearer/HMAC requests to the Operational event receiver returned HTTP 401. A newly onboarded disposable tenant was accepted through the real SaaS API with HTTP 201; replay of the same onboarding idempotency key returned HTTP 201 as an idempotent replay.
+
+For the corrected QA fixture, the signed lifecycle completed end to end:
+
+- SaaS outbox `tenant.provisioned`: `DELIVERED`, one attempt, delivery timestamp populated.
+- SaaS external tenant mapping: `SYNCED` with an Operational tenant ID.
+- SaaS onboarding state: `PROVISIONED` with `provisionedAt` populated.
+- Operational QA database: tenant, one primary branch, one owner/admin user, entitlement and integration receipt persisted.
+- Replayed event: accepted by the receiver without a second tenant, branch, owner or receipt.
+
+**Confirmed configuration defect QA-LIVE-001 — P1 — QA sender initially targeted development Operational DB.** Before the corrected QA restart, the pre-existing `:4001` process still held the development integration destination and delivered the first disposable onboarding event into `salon_saas_db`. This created one disposable Operational tenant in the development database. The cause was a QA service started without a fail-closed QA destination/database guard. The record has been preserved and was not deleted or mutated. No further development writes were made after the QA listeners were restarted with explicit QA configuration. Recommended fix: require an explicit QA mode plus exact QA database/destination validation before allowing outbound integration, and fail closed on a development destination. A separately reviewed reconciliation decision is required before changing the accidental development fixture.
+
+### Owner activation and login
+
+For the corrected disposable QA tenant, authorized activation generation returned HTTP 200 and synchronized the owner activation. Password setup through the existing Operational reset endpoint returned HTTP 200. The owner login returned HTTP 200, and authenticated `/api/v1/auth/me` returned HTTP 200. Replaying the one-time token returned HTTP 400; an invalid token also returned HTTP 400. No activation token, password or secret was printed. The login/me HTTP flow passed, but a separate field-level assertion of every role/entitlement DTO property was not run. A separate expired-token time-window test was not run; invalid/replay rejection is verified.
+
+### Authenticated Chrome smoke
+
+System Chrome was launched through the installed Playwright package against the QA frontend on `http://localhost:3101`, whose API base was `http://localhost:4001`. The smoke verified:
+
+| Browser check | Result |
+|---|---|
+| Admin login and dashboard rendering | **PASS** |
+| Tenants and plans routes | **PASS** |
+| Reports hub and all five report routes | **PASS** |
+| Non-blank route rendering | **PASS** |
+| Browser refresh/session persistence | **PASS** |
+| Responsive viewport launch | **PASS** at 1280×800 |
+| Logout menu/protected-route denial after logout | **NOT VERIFIED**; the profile control did not expose a matching text locator in this smoke |
+| Full create/edit/payment/export/drilldown browser workflows | **NOT TESTED** in this focused acceptance |
+
+The separate Vite instance on port 3102 was not used for acceptance because its origin was not in the QA CORS allow-list; it produced the expected browser CORS failure. This is configuration evidence, not an application-pass claim.
+
+### Financial and regression checks
+
+Read-only canonical PostgreSQL aggregation in `salonsys_platform_qa_batch2_20261214` remained:
+
+| Measure | Paisa |
+|---|---:|
+| Cleared collections | 3,001,200 |
+| Refunds | 968,200 |
+| Reversals | 893,200 |
+| Net collections | 1,139,800 |
+| Difference | **0** |
+
+The seven previously closed fixes (QA1-001, QA3-001 through QA3-006) remain **PASS** on their targeted regression evidence. No duplicate Operational records were found for the corrected replay, and no UUID relationships or financial postings were changed. The five report implementations and PDF/XLSX parser regression remain **PASS** from the targeted closure suite. No new financial/reporting application defect was confirmed; QA-LIVE-001 is a confirmed environment/configuration data-integrity defect.
+
+### Development schema safety and final status
+
+The development database remains unmigrated; no public-ID migration or backfill was applied. Existing development schema compatibility remains **BLOCKED / MIGRATION REQUIRED** until separately approved additive migrations, backup, conflict checks, deterministic backfill and reconciliation are completed.
+
+| Acceptance item | Result |
+|---|---|
+| QA Admin login | **PASS** |
+| QA restricted login | **PASS** |
+| QA integration configuration | **PASS** after explicit QA restart; initial misrouting is QA-LIVE-001 |
+| Signed tenant provisioning | **PASS** for corrected disposable fixture |
+| Onboarding `PROVISIONED` and `provisionedAt` | **PASS** |
+| Owner activation and first login | **PASS** |
+| Chrome authenticated smoke | **PASS** for focused route/session scope; broader mutations not tested |
+| Reporting browser acceptance | **PASS** for authenticated route rendering; report interaction/export drilldowns not retested here |
+| Seven-bug regression | **PASS** on targeted evidence |
+| Financial reconciliation | **PASS**, zero paisa |
+| Development schema compatibility | **BLOCKED / migration required** |
+
+Exact tracked application/config source changes for this acceptance: **none**. Temporary QA harnesses were removed. The only persistent QA credential configuration is the ignored local `backend/.env.qa.local`; its contents are intentionally excluded from this audit and Git. User actions remaining: review QA-LIVE-001 and decide controlled handling of its disposable development Operational fixture; separately approve development/production public-ID migrations; and run the broader browser mutation/export/drilldown matrix if full UI sign-off is required.
+
+## CURRENT A-Z DEVELOPMENT STATUS & FINAL REMAINING WORK — DECEMBER 2026
+
+Date: 2026-12-17
+
+Scope: fresh read-only reconciliation of the current source tree, route/module wiring, Prisma schema and migrations, current git state, existing tests, the latest historical audit evidence, and local listener availability. No application code, database, migration, backfill, credential, billing, financial, or operational record was changed by this audit. Hosting and domains remain outside the completion denominator.
+
+### A. Completion Dashboard
+
+The percentages below are estimates from an explicit weighted scope, not line-count coverage. The denominator is the active SaaS control-plane scope: authentication/security (12%), dashboard (5%), users/RBAC (8%), plans (7%), tenants/onboarding (10%), subscriptions (8%), billing (8%), payments/Khata/accounts (10%), reporting (10%), settings/audit (5%), public IDs (5%), SaaS-to-Operational integration (8%), and frontend cross-module integration/UX (4%). A feature receives implementation credit only when source code and route/service wiring exist; verification credit requires a passing targeted test, live QA evidence, or a directly observed safe runtime result. Blocked or untested work receives no verified credit.
+
+| Area | Implemented % | Verified % | Status |
+|---|---:|---:|---|
+| Frontend implementation and active route wiring | 78% | 55% | SUBSTANTIAL, but several pages still use local store/deferred or legacy paths; authenticated mutation/browser coverage is incomplete |
+| Backend implementation and API modules | 89% | 76% | Core modules mounted and compiled; live write workflows are not all re-executed in the current run |
+| Database/schema and migrations | 84% | 63% | Prisma schema valid and QA migration evidence exists; development database lacks both public-ID migrations |
+| SaaS-to-Operational integration | 72% | 55% | Corrected isolated QA lifecycle passed; broader retries, quotas, entitlement and environment fail-closed coverage remain incomplete |
+| Reporting | 91% | 82% | Five canonical backend reports, filters, drilldown metadata and PDF/XLSX paths exist; frontend legacy tests and full browser interactions remain open |
+| Authentication/security/RBAC | 88% | 72% | Auth/session/RBAC source and targeted tests are strong; authenticated browser logout, expiry and restricted-role workflows are not fully re-run |
+| Functional QA verification coverage | 64% | 64% | Backend non-live suite passes; frontend is 557/561; live database/browser suites are not safe to run against development |
+| Overall SaaS implementation completion | **82%** | **61%** | **NOT release-ready**; implementation is advanced, but environment/schema and end-to-end evidence gaps are material |
+
+Interpretation: approximately 80–85% of the requested SaaS code scope is implemented, approximately 60–65% is currently verified at integrated functional level, and release readiness is below both figures because a schema blocker, a confirmed QA environment defect, incomplete browser acceptance, and failing stale frontend tests remain. These are ranges represented by the point estimates above; they should not be read as a claim that 82% of every code line is production-safe.
+
+### B. Complete Module Matrix
+
+| Module | Implemented | Fully Functional | Tested | Remaining Work |
+|---|---|---|---|---|
+| Authentication & security | YES | PARTIAL | PARTIAL/PASS targeted | Re-run authenticated logout, expiry/reuse, invalid/expired refresh and role-change browser checks; configure real invitation delivery |
+| Dashboard | YES | PARTIAL | UNVERIFIED integrated | Current live hydration exists, but KPI/chart/date-filter browser acceptance and failure-state behavior are not fully re-run |
+| Portal users & permissions | YES | PARTIAL | PARTIAL | Backend CRUD/privileges/reset paths exist; verify every UI action against backend permissions, protected Super Admin constraints, and invitation delivery |
+| Plans & feature builder | YES | PARTIAL | PARTIAL | API and dynamic version workflow exist; authenticated create/edit/publish/assign/quota browser acceptance and dev-schema compatibility remain |
+| Salon/tenant management | YES | PARTIAL | PARTIAL | Directory/detail/update/owner/branch paths exist; verify isolation, refresh persistence, and live development schema after approved migration |
+| Salon onboarding | YES | PARTIAL | PASS in corrected isolated QA path | Broader UI retry/error/refresh/no-duplicate acceptance; historical state reconciliation; fail-closed integration destination guard |
+| Subscriptions & renewals | YES | PARTIAL | PARTIAL | Lifecycle, scheduled changes, pricing, renewals and entitlements exist; live browser and batch-renewal acceptance still incomplete |
+| Billing & invoices | YES | PARTIAL | PASS targeted API/financial evidence | Full UI create/settle/credit-note/void/reversal and historical safety acceptance; development public-ID schema compatibility |
+| Payments & collections | YES | PARTIAL | PASS targeted regression/QA reconciliation | Full proof upload/verification, refund/reversal, transfer and reconciliation UI acceptance; no real financial posting until controlled QA fixture is available |
+| Reporting (five approved modules) | YES | PARTIAL | PASS targeted backend/export suite; browser partial | Retest active five pages, filtered totals, drilldowns and exports in browser; update stale frontend expectations or explicitly retire obsolete tests |
+| Settings & audit | YES | PARTIAL | PARTIAL | Verify persisted tax/settings writes, audit actor attribution and restricted access in authenticated browser workflow |
+| Six-digit business IDs | YES in source/isolated QA | NO for development | PASS isolated QA/source; BLOCKED dev | Approved additive migration, deterministic backfill, conflict/capacity checks and post-migration reconciliation are still required; no migration was applied |
+| SaaS-to-Operational integration | YES foundation and corrected QA path | NO as a release-wide claim | PASS focused corrected fixture | Re-run all lifecycle states, retry/dead-letter, idempotency, entitlement/quota/suspension, owner first login and environment fail-closed checks |
+
+### C. Completed Work
+
+- The Express application mounts the active backend modules for auth, RBAC, users, settings, audit, plans, tenants/onboarding, subscriptions, integration, invoices, payments/proofs, refunds, client ledgers, accounts and reports. Prisma contains 52 models and the migration chain contains eight migrations.
+- Authentication includes Argon2id password handling, access/refresh cookies/tokens, refresh rotation/reuse detection, password reset/invitation routes, CSRF handling, rate limiting, protected routes and dynamic page/action permission resolution. Super Admin protection and redacted audit handling are present in source and targeted tests.
+- Plans have dynamic codes, version/draft/publish/archive behavior, feature/module flags, quotas and pricing snapshots. Tenant onboarding and subscription services include validation, idempotency-oriented commands, lifecycle changes, scheduled changes and external mapping state.
+- Billing and collections contain invoice creation/renewal/batch-renewal, explicit tax/settlement data, payment posting, proof upload/review, customer advance/Khata, refunds, reversals, payment accounts, transfers and ledger queries. The latest isolated QA financial reconciliation remained zero paisa different: cleared 3,001,200; refunds 968,200; reversals 893,200; net 1,139,800.
+- Five canonical report types are implemented in the backend with PostgreSQL data, date/tenant/plan/status/account/method filters, pagination, source references, permission checks and genuine PDF/XLSX export rendering. The focused backend collection/export tests passed.
+- Corrected isolated QA evidence records successful signed tenant provisioning, outbox delivery, external mapping synchronization, `PROVISIONED`/`provisionedAt`, operational tenant/branch/owner/entitlement receipt, replay idempotency, owner activation and first login. This is valid evidence for that corrected disposable fixture, not a substitute for every production acceptance path.
+- Six-digit `publicId` source/migrations cover the 17 approved entity types with per-entity non-cycling sequences, uniqueness/range constraints and deterministic QA backfill evidence. UUID relationships remain internal. The implementation is not yet compatible with the current development database because the two public-ID migrations are unapplied there.
+- Current compile evidence: backend `npm.cmd run build` PASS; frontend `npm.cmd run build` PASS; Prisma schema validation PASS. Backend non-live tests PASS, including health, permission resolver, seed logic, schema/migration assertions, integration delivery, collection report regression and PDF/XLSX export regression.
+
+### D. Remaining Work
+
+Priority order below distinguishes actual code/test gaps from environment blockers.
+
+| Priority | Module | Gap and exact remaining work | Testing requirement | Dependency/blocker | Suggested files/modules | Effort | Release-blocking |
+|---|---|---|---|---|---|---|---|
+| P0 | Development schema/public IDs | Apply the reviewed additive public-ID migrations to development only after approval, backup/conflict checks and deterministic backfill plan; then verify all DTOs, reports, exports and sequences | `prisma migrate status`, information-schema checks, counts/range/unique checks, API/report/export regression, zero-paisa reconciliation | Explicit migration approval and safe DB window; do not run automatically | `backend/prisma/migrations/*public*`, `schema.prisma`, DTO serializers | LARGE | YES |
+| P0 | QA environment safety | Fix the confirmed QA-LIVE-001 class of risk: outbound integration must fail closed unless explicit QA mode, exact QA destination and exact QA database identity are validated | Start services with wrong destination and prove no delivery; start with correct disposable QA and prove delivery | Requires isolated service configuration and disposable QA databases | `backend/src/config/*`, integration delivery/bootstrap configuration, service startup scripts | MEDIUM | YES |
+| P0 | Cross-system acceptance | Execute corrected signed lifecycle across onboarding, outbox retry/dead-letter, mapping, provisioning state, owner activation, first login, replay and subscription suspension/reactivation | Full authenticated API matrix with no development/production writes; verify no duplicates and entitlement/quotas | Fresh disposable QA credentials/secrets and running SaaS/Operational listeners | `integration/delivery.service.ts`, `tenants/*`, `subscriptions/*`, Operational receiver contract | LARGE | YES |
+| P1 | Frontend live integration | Replace or explicitly isolate remaining local-store/deferred active surfaces, especially analytics/dashboard and any mutation UI still presenting simulated dispatch; ensure all active buttons call the backend and refresh from it | Browser checklist for every active route, loading/error/empty/refresh states and API/UI DTO mappings | Backend schema compatibility and QA credentials | `frontend/src/store/PlatformStore.tsx`, active feature pages, `api/*` | LARGE | YES |
+| P1 | Auth/RBAC | Complete authenticated admin/restricted-role browser matrix: logout, refresh expiry/reuse, protected route/API denial, role changes, custom page/action overrides, Super Admin restrictions | Browser/API matrix with actor attribution and negative cases | Disposable QA accounts | `auth/*`, `rbac/*`, `AuthContext.tsx`, `RequirePermission.tsx` | MEDIUM | YES |
+| P1 | Onboarding/subscriptions | Verify multi-stage wizard persistence, validation, retry/idempotency, no duplicate invoice/subscription, lifecycle transitions, scheduled changes, batch renewals and entitlement/quota enforcement | Isolated write-based API and browser tests with exact state assertions | Corrected QA lifecycle and public-ID schema decision | `tenants/onboarding.service.ts`, `provisioning.helper.ts`, `subscriptions/*` | LARGE | YES |
+| P1 | Billing/collections | Complete UI acceptance for invoice settlement, proofs, advances, refunds, reversals, account transfers and reconciliation; confirm all action-level permissions | Disposable financial fixture, parsed ledger/report totals, no real billing | Isolated QA DB and controlled test postings | `billing/*`, `collections/*`, `reconciliation/*`, `accounts/*` | LARGE | YES |
+| P1 | Reporting | Retest the five active reports end-to-end, including filtered totals, source drilldowns, PDF/XLSX metadata, pagination, RBAC and refresh persistence | Browser plus parsed export contract checks; compare filtered API totals to export totals | Active QA auth and current schema | `reports/*`, `ReportPageLayout.tsx`, `ReportExportModal.tsx` | MEDIUM | YES |
+| P1 | Frontend test suite | Resolve the four current failures: three obsolete Reports Center assertions and one old archived-route target assertion, by updating tests to the current approved five-report contract or restoring only behavior still in scope | Frontend suite must reach 0 failures; retain explicit tests for five active reports and redirect policy | Product scope decision is already reflected in current routes; test maintenance is needed | `frontend/src/test/financialEngine.test.ts`, `batch11cSignoff.test.ts`, `App.tsx` | SMALL | YES |
+| P2 | Settings/audit/dashboard | Verify persisted settings/tax changes, audit search/actor attribution, dashboard KPI definitions/date filters and API failure handling | Authenticated browser and API regression | QA auth and migrated schema | `settings/*`, `audit/*`, dashboard/analytics pages | MEDIUM | NO until core release gate |
+| P2 | Invitation delivery | Replace the UI's simulated dispatch message with configured transactional delivery or clearly mark the feature as local-only and prevent production sign-off | Real provider sandbox delivery plus token expiry/replay and redaction checks | Email provider/configuration | `users/*`, `auth/*`, frontend users page | MEDIUM | YES for production onboarding |
+| P2 | Historical onboarding records | Review and reconcile any pre-existing QA rows whose status predates the fixed accepted-delivery transition; do not blindly backfill | Read-only report, explicit business decision, then controlled QA-only repair if approved | Owner/business approval | onboarding state/outbox reconciliation tooling | MEDIUM | NO for clean new tenants; YES for historical data integrity |
+| P3 | UX/responsiveness | Complete broader mobile/tablet and accessibility review, remove dead legacy files where safe, and document intentionally archived routes | Browser visual/accessibility pass | Browser host and product sign-off | active frontend routes/components | MEDIUM | NO |
+
+### E. Critical Blockers
+
+1. The development database is `salonsys_platform_dev`; `prisma validate` passes, but `prisma migrate status` reports `20261214180000_six_digit_business_ids` and `20261214181000_account_ledger_business_ids` as unapplied. A read-only information-schema check recorded zero development `publicId` columns. This is an application/schema mismatch and blocks authenticated public-ID API/UI use in development. No migration was applied.
+2. The current local listeners are incomplete for full-stack daily use: `:3000` returned HTTP 200 for `/login`, and the Operational app was listening on `:5000`; SaaS backend ports `:4000`/`:4001`, Operational QA `:5001`, and QA frontend `:3101` were not listening during this check. This is an environment blocker, not proof of an application defect.
+3. The corrected isolated QA lifecycle passed, but QA-LIVE-001 proved that a misconfigured QA sender can target the development Operational database. The fail-closed destination/database guard is therefore a release blocker until implemented and tested.
+4. Authenticated full browser mutation/export/drilldown acceptance is incomplete. The latest focused Chrome smoke covered login, dashboard, routes, reports, refresh and responsive launch, but not the full mutation matrix, logout locator, all expiry behavior, every export, or every drilldown.
+5. Frontend tests are not green: 557 passed and 4 failed. The failing assertions are stale against the current five-report UI and current redirect destinations, but a green test suite is still required before final sign-off.
+
+### F. Final Roadmap
+
+Batch 1 — local safety and schema gate (P0): keep development/production read-only; approve the public-ID migration/backfill policy; verify backup and conflicts; apply only the approved development migration; reconcile counts, sequences, UUID relationships, financial totals, reports and health. Acceptance: no unapplied migration, all 17 public-ID entities valid, zero-paisa reconciliation, API/build/tests green.
+
+Batch 2 — environment hardening and corrected integration (P0/P1): add explicit QA mode/database/destination validation; start SaaS, Operational and frontend against isolated QA; run valid/invalid bearer/HMAC, accepted delivery, retry/dead-letter, replay, provisioning, owner activation/login and subscription entitlement/quota checks. Acceptance: no development destination possible in QA mode, one idempotent tenant lifecycle, exact state transitions and no duplicates.
+
+Batch 3 — authenticated portal acceptance (P1): use disposable admin and restricted accounts to verify auth/session, dashboard, users/RBAC, plans, tenants/onboarding, subscriptions and settings/audit. Acceptance: every active button is either backend-connected and stateful or explicitly disabled/deferred; restricted users receive consistent UI/API denial; refresh and error states are correct.
+
+Batch 4 — financial/reporting acceptance (P1): exercise invoice settlement, proofs, collections, Khata, refunds, reversals, accounts/transfers and all five reports with filtered totals and parsed exports. Acceptance: ledger/report/export totals reconcile, source drilldowns resolve, action permissions and actor attribution hold, no real financial records are used.
+
+Batch 5 — test and release gate (P1/P2): update obsolete frontend assertions to the current five-report scope, rerun all non-live tests, then run isolated live DB and browser suites only against disposable QA. Complete logout/expiry/restricted-role/owner first-login and responsive checks. Acceptance: frontend 0 failures, backend non-live 0 failures, live QA matrix documented, no known P0/P1, and no dev/production schema mismatch.
+
+Optional Batch 6 — polish (P2/P3): configure transactional email, remove or quarantine legacy local simulation files, improve accessibility/mobile behavior, and document archived Hosting & Domains boundaries. These are not substitutes for the P0/P1 release gates.
+
+### G. Final Assessment
+
+1. Approximately **80–85% implemented** by weighted code/module scope; the point estimate is **82%**.
+2. Approximately **60–65% verified** at integrated functional level; the point estimate is **61%**. Targeted backend/reporting/financial regressions are stronger than the overall browser and cross-system evidence.
+3. **Not ready for unrestricted daily local use** as a full SaaS stack at this snapshot: the frontend/login page is reachable, but the SaaS backend is not currently listening and the development schema is behind the source migrations. It is suitable for controlled development work after the environment is started safely.
+4. **Not yet approved for real salon onboarding.** A corrected disposable QA onboarding lifecycle passed, but development-destination fail-closed protection and the full acceptance matrix remain open.
+5. **Not production-ready.** The development public-ID mismatch, QA-LIVE-001 configuration risk, incomplete authenticated acceptance and four failing frontend tests are release blockers.
+6. Top five remaining tasks: (a) approved development public-ID migration/backfill and reconciliation, (b) fail-closed QA/integration environment guard, (c) full corrected SaaS-to-Operational lifecycle and retry/idempotency acceptance, (d) authenticated portal/browser mutation/RBAC/financial/reporting acceptance, and (e) make the frontend suite green while preserving the current five-report scope.
+7. Implement or verify next: **Batch 1 schema/environment safety first**, then **Batch 2 corrected isolated integration**, followed by the authenticated browser matrix. Do not start new feature work or use development/production business data until those gates are complete.
+
+### Bug Verification — QA1-001 and QA3-001 through QA3-006
+
+| Issue | Fixed in current source? | Targeted regression? | Latest result | Integrated workflow? | Outstanding risk |
+|---|---|---|---|---|---|
+| QA1-001 onboarding state | YES for accepted delivery path | YES; integration delivery regression checks the transactional `PROVISIONED` guard; isolated corrected QA lifecycle passed | PASS for new corrected QA fixture | YES for corrected isolated fixture | Historical rows require review; fail-closed environment guard remains separate QA-LIVE-001 risk |
+| QA3-001 advance double-count | YES | YES; collection report test asserts zero cash impact for advance ledger row | PASS | YES in isolated report/financial evidence | Continue reconciliation after any schema migration |
+| QA3-002 collections status filter | YES | YES; focused collection test asserts filtered row count | PASS | YES at report-service/QA fixture level | Full browser filter persistence remains unverified |
+| QA3-003 payment-method scoping | YES | YES; focused collection test covers linked refund method | PASS | YES at report-service/QA fixture level | Unlinked/edge records and browser export path need recheck |
+| QA3-004 invalid enum filters | YES | YES; Zod/parser and focused regression coverage | PASS | YES at API validation level | All active UI filter controls still need browser negative-case coverage |
+| QA3-005 subscription/growth date semantics | YES | YES; source logic and prior isolated closure evidence | PASS | PARTIAL; browser re-run not complete | Historical snapshot semantics are explicitly limited where state history is absent |
+| QA3-006 export metadata/totals | YES | YES; genuine XLSX and PDF content parser tests pass | PASS | PARTIAL; full browser export/download acceptance not re-run | Verify all five active report types and filtered totals after dev schema migration |
+
+The seven listed bugs are therefore not reopened by current contradictory source evidence. Their targeted fixes remain PASS, while the remaining risks are verification breadth, historical reconciliation, schema/environment safety and stale test expectations—not evidence that those seven fixes regressed.
+
+### Evidence and Change-Control Note
+
+The current platform git worktree is already dirty with application, schema, migration, test and audit changes, including the two public-ID migration directories and focused report tests. Those changes were preserved and were not reset or rewritten. The report above treats the current files as the source of truth and the prior audit as historical evidence; where they conflict, current executable tests, current wiring, and current `migrate status` take precedence.

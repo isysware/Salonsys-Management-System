@@ -13,6 +13,7 @@ function prismaMock() {
   const tx = {
     transactionalOutboxEvent: { update: vi.fn() },
     externalAppTenantMapping: { updateMany: vi.fn() },
+    tenantOnboardingState: { updateMany: vi.fn() },
   };
   return {
     $transaction: vi.fn(async (callback: (tx: typeof tx) => unknown) => callback(tx)),
@@ -24,6 +25,7 @@ function prismaMock() {
     },
     integrationDeliveryLog: { create: vi.fn() },
     externalAppTenantMapping: { updateMany: vi.fn() },
+    __tx: tx,
   } as never;
 }
 
@@ -47,6 +49,9 @@ describe('operational integration outbox delivery', () => {
     expect(result.status).toBe('DELIVERED');
     expect(prisma.integrationDeliveryLog.create).toHaveBeenCalledOnce();
     expect(prisma.$transaction).toHaveBeenCalledOnce();
+    expect((prisma as any).__tx.tenantOnboardingState.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ tenantId: 'tenant-1', provisioningStatus: { not: 'PROVISIONED' } }),
+    }));
   });
 
   it('preserves failed delivery for bounded retry and skips a competing claim', async () => {

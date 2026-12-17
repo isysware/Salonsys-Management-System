@@ -635,7 +635,7 @@ export const SubscriptionsRegisterPage: React.FC = () => {
                             <div className="font-bold text-slate-900 group-hover:text-[#9D2558] transition-colors flex items-center gap-1.5">
                               <span>{tenant ? tenant.name : sub.tenantId}</span>
                               <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-slate-100 text-slate-500 font-normal">
-                                {sub.id}
+                                {sub.publicId ? `SUB-${sub.publicId}` : 'SUB-PENDING'}
                               </span>
                             </div>
                             <div className="text-[11px] font-mono text-slate-400">

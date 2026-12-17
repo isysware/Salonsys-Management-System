@@ -1097,7 +1097,7 @@ export const TenantDetailPage: React.FC = () => {
                     <tr key={inv.id} className="hover:bg-slate-50/50">
                       <td className="py-3 px-4">
                         <div className="font-mono font-bold text-slate-900">{inv.invoiceNumber}</div>
-                        <div className="text-[10px] text-slate-400 font-mono">id: {inv.id}</div>
+                        <div className="text-[10px] text-slate-400 font-mono">Business ID: {inv.publicId ? `INV-${inv.publicId}` : inv.invoiceNumber}</div>
                       </td>
 
                       <td className="py-3 px-4">
@@ -1283,7 +1283,7 @@ export const TenantDetailPage: React.FC = () => {
                               </span>
                             )}
                           </div>
-                          <div className="text-[10px] text-slate-400 font-mono">id: {pay.id}</div>
+                          <div className="text-[10px] text-slate-400 font-mono">Business ID: {pay.publicId ? `PAY-${pay.publicId}` : pay.receiptNumber}</div>
                         </td>
 
                         <td className="py-3 px-4 font-medium text-slate-800">

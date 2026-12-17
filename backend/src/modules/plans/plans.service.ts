@@ -130,6 +130,7 @@ export function serializePlanVersionDto(v: PlanVersionWithRelations) {
 
   return {
     id: v.id,
+    publicId: v.publicId,
     planId: v.planId,
     planCode: v.planCode,
     versionNumber: v.versionNumber,
@@ -325,6 +326,7 @@ export async function listPlans(
     const effective = resolveEffectivePlanVersion(plan.versions, asOfDate) || plan.currentVersion;
     return {
       id: plan.id,
+      publicId: plan.publicId,
       code: plan.code,
       name: plan.name,
       description: plan.description,
@@ -370,6 +372,7 @@ export async function getPlanByCode(prisma: PrismaClient, planCode: PlanCode, as
 
   return {
     id: plan.id,
+    publicId: plan.publicId,
     code: plan.code,
     name: plan.name,
     description: plan.description,

@@ -9,6 +9,7 @@ import { generateNextDocumentNumber } from '../billing/sequence.helper.js';
 
 export function serializePaymentAccountDto(a: {
   id: string;
+  publicId: number;
   name: string;
   accountType: AccountType;
   accountNumberMasked: string;
@@ -24,6 +25,7 @@ export function serializePaymentAccountDto(a: {
 }) {
   return {
     id: a.id,
+    publicId: a.publicId,
     name: a.name,
     accountType: a.accountType,
     accountNumberMasked: a.accountNumberMasked,
@@ -505,6 +507,7 @@ export async function transferBetweenAccounts(
         body: {
           transfer: {
             id: result.transfer.id,
+            publicId: result.transfer.publicId,
             transferNumber: result.transfer.transferNumber,
             fromAccountId: result.transfer.fromAccountId,
             toAccountId: result.transfer.toAccountId,

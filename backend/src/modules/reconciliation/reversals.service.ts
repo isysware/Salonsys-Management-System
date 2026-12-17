@@ -282,6 +282,7 @@ export async function reversePayment(
         body: {
           reversal: {
             id: result.id,
+            publicId: result.publicId,
             reversalNumber: result.reversalNumber,
             paymentId: result.paymentId,
             tenantId: result.tenantId,

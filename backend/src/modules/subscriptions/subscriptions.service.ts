@@ -44,6 +44,7 @@ const getPlanTierRank = (code: string) => PLAN_TIER_RANK[code] ?? 1;
 
 function serializeSubscriptionDto(s: {
   id: string;
+  publicId: number;
   tenantId: string;
   planCode: PlanCode;
   planVersionId: string;
@@ -70,6 +71,7 @@ function serializeSubscriptionDto(s: {
 }) {
   return {
     id: s.id,
+    publicId: s.publicId,
     tenantId: s.tenantId,
     planCode: s.planCode,
     planVersionId: s.planVersionId,

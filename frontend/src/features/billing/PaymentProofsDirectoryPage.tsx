@@ -482,7 +482,7 @@ export function PaymentProofsDirectoryPage() {
                           <span>{proof.referenceNumber}</span>
                         </div>
                         <div className="text-[10px] text-slate-400 font-mono">
-                          ID: {proof.id}
+                          Business ID: {proof.publicId ? `PROOF-${proof.publicId}` : 'Pending assignment'}
                         </div>
                       </td>
 
