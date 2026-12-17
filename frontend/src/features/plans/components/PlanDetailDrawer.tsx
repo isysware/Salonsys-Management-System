@@ -7,7 +7,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { Plan, PlanVersion, Tenant, FeatureKey } from '../../../domain/types';
-import { formatPKR, rupeesToPaisa, paisaToRupees } from '../../../domain/calculations/money';
+import { formatPKR, pkrToPaisaExact, paisaToRupees } from '../../../domain/calculations/money';
 import { usePlatformStore } from '../../../store/PlatformStore';
 import { plansApi } from '../../../api/domain';
 import { ApiError } from '../../../api/client';
@@ -15,9 +15,9 @@ import { PlanFirstInvoicePreview } from './PlanFirstInvoicePreview';
 import { BulkPriceMigrationModal } from '../../subscriptions/components/BulkPriceMigrationModal';
 import {
   ALL_FEATURE_MODULES,
-  FEATURE_CATEGORIES,
   FEATURE_DEPENDENCIES,
   FeatureDependency,
+  FeatureModuleInfo,
 } from '../../../domain/constants/featureModules';
 import {
   X,
@@ -54,6 +54,7 @@ interface PlanDetailDrawerProps {
   onClose: () => void;
   initialTab?: 'editor' | 'quotas' | 'history' | 'modules' | 'salons';
   tenants: Tenant[];
+  featureModules?: FeatureModuleInfo[];
 }
 
 export const PlanDetailDrawer: React.FC<PlanDetailDrawerProps> = ({
@@ -62,6 +63,7 @@ export const PlanDetailDrawer: React.FC<PlanDetailDrawerProps> = ({
   onClose,
   initialTab = 'editor',
   tenants,
+  featureModules = ALL_FEATURE_MODULES,
 }) => {
   const { executeCommand, state } = usePlatformStore();
   const [activeTab, setActiveTab] = useState<'editor' | 'quotas' | 'history' | 'modules' | 'salons'>(initialTab);
@@ -144,10 +146,11 @@ export const PlanDetailDrawer: React.FC<PlanDetailDrawerProps> = ({
   // was opened.
   const filteredModulesByCategory = useMemo(() => {
     const query = moduleSearchTerm.trim().toLowerCase();
-    const result: { category: string; modules: typeof ALL_FEATURE_MODULES }[] = [];
+    const result: { category: string; modules: FeatureModuleInfo[] }[] = [];
 
-    for (const cat of FEATURE_CATEGORIES) {
-      const mods = ALL_FEATURE_MODULES.filter((m) => {
+    const categories = [...new Set(featureModules.map((module) => module.category))];
+    for (const cat of categories) {
+      const mods = featureModules.filter((m) => {
         if (m.category !== cat) return false;
         if (!query) return true;
         return (
@@ -161,7 +164,7 @@ export const PlanDetailDrawer: React.FC<PlanDetailDrawerProps> = ({
       }
     }
     return result;
-  }, [moduleSearchTerm]);
+  }, [featureModules, moduleSearchTerm]);
 
   if (!isOpen || !plan) return null;
 
@@ -210,15 +213,11 @@ export const PlanDetailDrawer: React.FC<PlanDetailDrawerProps> = ({
     if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) {
       return { valid: false, error: `${fieldName} must be a valid non-negative number with at most 2 decimal places. Non-numeric suffixes or negative values are not permitted.` };
     }
-    const num = Number(trimmed);
-    if (isNaN(num) || num < 0) {
-      return { valid: false, error: `${fieldName} must be a non-negative number.` };
+    try {
+      return { valid: true, paisa: pkrToPaisaExact(trimmed) };
+    } catch (error) {
+      return { valid: false, error: error instanceof Error ? `${fieldName}: ${error.message}` : `${fieldName} is invalid.` };
     }
-    const paisa = Math.round(num * 100);
-    if (!Number.isSafeInteger(paisa)) {
-      return { valid: false, error: `${fieldName} exceeds maximum allowable integer limit.` };
-    }
-    return { valid: true, paisa };
   };
 
   // Parse draft prices with strict validation

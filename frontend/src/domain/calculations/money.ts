@@ -45,6 +45,24 @@ export function rupeesToPaisa(rupees: number | string): number {
   return paisa;
 }
 
+/**
+ * Converts a user-entered PKR amount to integer paisa without floating-point
+ * arithmetic. Unlike the legacy rounding helper above, this boundary helper
+ * rejects more than two decimal places instead of silently rounding them.
+ */
+export function pkrToPaisaExact(input: string | number): number {
+  const raw = String(input).replace(/,/g, '').trim();
+  if (!/^\d+(\.\d{1,2})?$/.test(raw)) {
+    throw new Error('Amount must be a non-negative PKR value with at most 2 decimal places.');
+  }
+  const [whole, fraction = ''] = raw.split('.');
+  const paisa = BigInt(whole) * 100n + BigInt((fraction + '00').slice(0, 2));
+  if (paisa > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new Error('Amount exceeds the maximum supported value.');
+  }
+  return Number(paisa);
+}
+
 export function parsePKRInput(input: string | number): number | null {
   try {
     return rupeesToPaisa(input);

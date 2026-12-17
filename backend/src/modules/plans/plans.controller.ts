@@ -14,6 +14,7 @@ import {
   publishPlanDraft,
   setPlanArchiveStatus,
   updatePlanDraft,
+  deleteDevelopmentPlan,
 } from './plans.service.js';
 import { PLAN_CODE_PATTERN, type PlanCode } from '../../lib/planCode.js';
 
@@ -65,9 +66,11 @@ const UpdatePlanDraftSchema = z
   });
 
 const CreatePlanSchema = z.object({
-  code: z.string().trim().toUpperCase().regex(PLAN_CODE_PATTERN).max(40),
   name: z.string().trim().min(2).max(80),
-  description: z.string().trim().min(2).max(1000),
+  // The description is optional; name and the backend-generated code are the
+  // required identity fields. Keep the Prisma string contract by normalizing
+  // an omitted/blank description to an empty string.
+  description: z.string().trim().max(1000).optional().default(''),
   monthlyPricePaisa: z.number().int().min(0), annualPricePaisa: z.number().int().min(0), setupFeePaisa: z.number().int().min(0),
   includedBranches: z.number().int().min(1).max(100), extraBranchMonthlyPricePaisa: z.number().int().min(0),
   maxBranches: z.number().int().min(1).max(500), maxStaff: z.number().int().min(1).max(5000), maxDevices: z.number().int().min(1).max(1000),
@@ -236,6 +239,17 @@ export function createPlansController(prisma: PrismaClient) {
         const code = PlanCodeParamSchema.parse(req.params.code);
         const body = ArchivePlanSchema.parse(req.body ?? {});
         const plan = await setPlanArchiveStatus(prisma, req.auth, code, false, body.reason);
+        res.status(200).json({ success: true, data: { plan } });
+      } catch (err) {
+        next(err);
+      }
+    },
+
+    deleteDevelopmentPlan: async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+      try {
+        if (!req.auth) throw new UnauthorizedError();
+        const code = PlanCodeParamSchema.parse(req.params.code);
+        const plan = await deleteDevelopmentPlan(prisma, req.auth, code);
         res.status(200).json({ success: true, data: { plan } });
       } catch (err) {
         next(err);

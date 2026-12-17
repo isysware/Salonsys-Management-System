@@ -8,12 +8,16 @@ export function mapPlanVersion(dto: Dto): PlanVersion {
 }
 
 export function mapPlan(dto: Dto): Plan {
-  if (!Array.isArray(dto.versions)) throw new Error('Incomplete plan detail response.');
+  // A plan may be draft-only, or the API may return an effective historical
+  // version without populating `currentVersion`. Both are valid plan-detail
+  // contracts and must not make the entire live-data load stale.
+  const versions = Array.isArray(dto.versions) ? dto.versions : [];
   const draftVersion = dto.draftVersion ? mapPlanVersion(dto.draftVersion) : null;
-  const currentVersion = dto.currentVersion ? mapPlanVersion(dto.currentVersion) : draftVersion;
+  const currentSource = dto.currentVersion ?? dto.effectiveVersion ?? dto.draftVersion;
+  const currentVersion = currentSource ? mapPlanVersion(currentSource) : draftVersion;
   if (!currentVersion) throw new Error('Incomplete plan detail response.');
   return { ...dto, description: dto.description ?? '', currentVersion,
-    versions: dto.versions.map(mapPlanVersion), draftVersion,
+    versions: versions.map(mapPlanVersion), draftVersion,
     isDraftOnly: !dto.currentVersion } as Plan;
 }
 

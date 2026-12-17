@@ -22,9 +22,11 @@ import {
   AlertTriangle,
   Lock,
   ShieldCheck,
+  Trash2,
 } from 'lucide-react';
 import { usePlatformStore } from '../../store/PlatformStore';
-import { settingsApi } from '../../api/domain';
+import { developerApi, settingsApi } from '../../api/domain';
+import { useAuth } from '../../context/AuthContext';
 import { ApiError } from '../../api/client';
 import { selectSystemSettings } from '../../domain/selectors';
 import {
@@ -49,6 +51,7 @@ type SettingsTab =
 
 export function SettingsCenterPage() {
   const { state, dispatch } = usePlatformStore();
+  const { user } = useAuth();
   const currentSettings = selectSystemSettings(state);
 
   const [activeTab, setActiveTab] = useState<SettingsTab>('COMPANY_PROFILE');
@@ -58,6 +61,7 @@ export function SettingsCenterPage() {
   const [isResetModalOpen, setIsResetModalOpen] = useState(false);
   const [successToast, setSuccessToast] = useState<string | null>(null);
   const [errorToast, setErrorToast] = useState<string | null>(null);
+  const [isDevResetting, setIsDevResetting] = useState(false);
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -157,6 +161,24 @@ export function SettingsCenterPage() {
     }
   };
 
+  const handleResetDevelopmentData = async () => {
+    const confirmed = window.confirm(
+      'DELETE ALL LOCAL DEVELOPMENT DATA? This removes salons, subscriptions, invoices, payments, accounts, users, audit history and integration records from salonsys_platform_dev. Plans, roles, permissions and the protected Super Admin remain.'
+    );
+    if (!confirmed) return;
+    setIsDevResetting(true);
+    setErrorToast(null);
+    try {
+      const result = await developerApi.resetDevelopmentData();
+      setSuccessToast(`Development data reset complete. ${Object.values(result.deleted).reduce((sum, count) => sum + count, 0)} records deleted.`);
+      window.setTimeout(() => window.location.reload(), 900);
+    } catch (err) {
+      setErrorToast(err instanceof ApiError ? err.message : 'Development data reset failed.');
+    } finally {
+      setIsDevResetting(false);
+    }
+  };
+
   // Updaters for draft sections
   const updateProfile = (patch: Partial<CompanyProfile>) => {
     setDraftSettings((prev) => ({
@@ -237,6 +259,18 @@ export function SettingsCenterPage() {
             <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
             <span>Reset to Defaults</span>
           </button>
+
+          {import.meta.env.DEV && user?.roleCode === 'SUPER_ADMIN' && (
+            <button
+              type="button"
+              onClick={handleResetDevelopmentData}
+              disabled={isDevResetting}
+              className="px-3.5 py-2 rounded-xl text-xs font-bold text-red-700 bg-red-50 border border-red-200 hover:bg-red-100 transition-colors flex items-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>{isDevResetting ? 'Resetting…' : 'Reset Dev Data'}</span>
+            </button>
+          )}
 
           <button
             type="button"

@@ -2,14 +2,34 @@ import { api } from './client';
 import { fetchAllPages } from './pagination';
 import { mapPlan, type Dto } from './liveModels';
 
+export interface PlanFeatureCatalogItem {
+  key: string;
+  name: string;
+  category: string;
+  description: string;
+  isCore: boolean;
+  isConfigurable?: boolean;
+  status?: 'implemented' | 'partial' | 'unavailable';
+}
+
 export const plansApi = {
   create: (payload: unknown) => api.post<unknown>('/api/v1/plans', payload),
   list: async () => {
     const { plans } = await api.get<{ plans: Dto[] }>('/api/v1/plans');
-    return Promise.all(plans.map(async plan => mapPlan((await api.get<{ plan: Dto }>(`/api/v1/plans/${plan.code}`)).plan)));
+    const details = await Promise.allSettled(
+      plans.map(async plan => mapPlan((await api.get<{ plan: Dto }>(`/api/v1/plans/${plan.code}`)).plan)),
+    );
+    // An orphaned/draftless plan must not make the entire dashboard stale.
+    // Keep valid plans available and leave repair/deletion of the invalid row
+    // to an explicit Super Admin action.
+    return details.flatMap(result => {
+      if (result.status === 'fulfilled') return [result.value];
+      console.warn('Skipping incomplete plan detail while loading catalogue.', result.reason);
+      return [];
+    });
   },
   get: (code: string) => api.get<unknown>(`/api/v1/plans/${code}`),
-  getFeaturesCatalog: () => api.get<unknown>('/api/v1/plans/features/catalog'),
+  getFeaturesCatalog: () => api.get<{ features: PlanFeatureCatalogItem[]; dependencies: unknown; totalFeatures: number }>('/api/v1/plans/features/catalog'),
   getVersions: (code: string) => api.get<unknown[]>(`/api/v1/plans/${code}/versions`),
   getDraft: (code: string) => api.get<unknown>(`/api/v1/plans/${code}/draft`),
   compareDraft: (code: string) => api.get<unknown>(`/api/v1/plans/${code}/draft/compare`),
@@ -23,6 +43,8 @@ export const plansApi = {
     api.del<unknown>(`/api/v1/plans/${code}/draft`),
   archivePlan: (code: string) =>
     api.post<unknown>(`/api/v1/plans/${code}/archive`),
+  deleteDevelopmentPlan: (code: string) =>
+    api.del<unknown>(`/api/v1/plans/${code}`),
 };
 
 export const tenantsApi = {
@@ -69,6 +91,10 @@ export const settingsApi = {
   get: async () => (await api.get<{ settings: Dto }>('/api/v1/settings')).settings,
   update: (payload: unknown) => api.put<unknown>('/api/v1/settings', payload),
   reset: () => api.post<unknown>('/api/v1/settings/reset'),
+};
+
+export const developerApi = {
+  resetDevelopmentData: () => api.post<{ database: string; deleted: Record<string, number>; preserved: string[] }>('/api/v1/developer/reset-data'),
 };
 
 export const auditApi = {

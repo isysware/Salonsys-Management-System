@@ -323,7 +323,7 @@ export async function runBaselineSeed(
         });
 
         console.info(
-          `[Seed Bootstrap] Created protected Super Admin invitation for ${email}. Single-use activation token (store securely): ${rawInviteToken}`
+          `[Seed Bootstrap] Created protected Super Admin invitation for ${email}. A single-use activation token was generated and must be delivered through a secure bootstrap channel.`
         );
         superAdminBootstrap = 'created_invited';
       }

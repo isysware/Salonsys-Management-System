@@ -34,6 +34,7 @@ import {
   calculateTaxExclusive,
   calculateTaxInclusive,
   formatPKR,
+  pkrToPaisaExact,
   paisaToRupees,
   parsePKRInput,
   prorateDailyPaisa,
@@ -518,6 +519,15 @@ describe('Financial Engine & Domain State Tests', () => {
     expect(() => rupeesToPaisa('invalid')).toThrow();
     expect(parsePKRInput('5500')).toBe(550000);
     expect(parsePKRInput('invalid')).toBeNull();
+  });
+
+  it('2a. Plan pricing PKR boundary conversion is exact and single-pass', () => {
+    expect(pkrToPaisaExact('1000')).toBe(100000);
+    expect(pkrToPaisaExact('1250.50')).toBe(125050);
+    expect(pkrToPaisaExact('12000')).toBe(1200000);
+    expect(formatPKR(pkrToPaisaExact('1250.50'))).toBe('PKR 1,250.50');
+    expect(() => pkrToPaisaExact('1.234')).toThrow();
+    expect(() => pkrToPaisaExact('-1')).toThrow();
   });
 
   it('3. Fixed discounts', () => {

@@ -26,6 +26,7 @@ import { createRefundsRouter } from './modules/reconciliation/refunds.routes.js'
 import { createClientsLedgerRouter } from './modules/reconciliation/clients.routes.js';
 import { createAccountsRouter } from './modules/accounts/accounts.routes.js';
 import { createReportsRouter } from './modules/reports/reports.routes.js';
+import { createDeveloperResetRouter } from './modules/developer/developerReset.routes.js';
 
 export interface CreateAppOptions {
   dbProbe?: DatabaseHealthProbe;
@@ -84,6 +85,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use('/api/v1/clients', createClientsLedgerRouter(prisma));
   app.use('/api/v1/accounts', createAccountsRouter(prisma));
   app.use('/api/v1/reports', createReportsRouter(prisma));
+  app.use('/api/v1/developer', createDeveloperResetRouter(prisma));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

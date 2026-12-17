@@ -5,9 +5,10 @@
  * one-time setup fees, branch add-on pricing, and immutable plan versioning.
  */
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { usePlatformStore } from '../../store/PlatformStore';
 import { plansApi } from '../../api/domain';
+import { useAuth } from '../../context/AuthContext';
 import {
   selectPlans,
   selectPublishedPlanVersionCount,
@@ -17,13 +18,13 @@ import {
   selectContractedMRRForPlanPaisa,
 } from '../../domain/selectors';
 import { Plan, PlanCode } from '../../domain/types';
-import { formatPKR } from '../../domain/calculations/money';
+import { formatPKR, pkrToPaisaExact } from '../../domain/calculations/money';
 import { PlanCard } from './components/PlanCard';
 import { PlanDetailDrawer } from './components/PlanDetailDrawer';
 import { PlanComparisonMatrix } from './components/PlanComparisonMatrix';
 import { PlanAccessPreviewModal } from './components/PlanAccessPreviewModal';
 import { BulkPriceMigrationModal } from '../subscriptions/components/BulkPriceMigrationModal';
-import { ALL_FEATURE_MODULES } from '../../domain/constants/featureModules';
+import { ALL_FEATURE_MODULES, type FeatureModuleInfo } from '../../domain/constants/featureModules';
 import {
   Boxes,
   Layers,
@@ -43,6 +44,7 @@ import {
 
 export const PlansCataloguePage: React.FC = () => {
   const { state } = usePlatformStore();
+  const { user } = useAuth();
   const plans = selectPlans(state);
   const totalPublishedVersions = selectPublishedPlanVersionCount(state);
   const totalSalons = selectTotalSalons(state);
@@ -58,6 +60,15 @@ export const PlansCataloguePage: React.FC = () => {
   const [previewPlan, setPreviewPlan] = useState<Plan | null>(null);
   const [bulkMigrationOpen, setBulkMigrationOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+  const [featureModules, setFeatureModules] = useState<FeatureModuleInfo[]>(ALL_FEATURE_MODULES);
+
+  useEffect(() => {
+    void plansApi.getFeaturesCatalog().then(({ features }) => {
+      if (features.length) setFeatureModules(features as FeatureModuleInfo[]);
+    }).catch(() => {
+      // Keep the verified local catalogue as a safe read-only fallback.
+    });
+  }, []);
 
   // Filtered plans
   const filteredPlans = useMemo(() => {
@@ -89,6 +100,19 @@ export const PlansCataloguePage: React.FC = () => {
     setSelectedPlan(plan);
     setDrawerTab('editor');
     setDrawerOpen(true);
+  };
+
+  const handleDeletePlan = async (plan: Plan) => {
+    const confirmed = window.confirm(
+      `Delete the '${plan.code}' plan and all of its development-only versions, drafts and entitlements? This cannot be undone.`,
+    );
+    if (!confirmed) return;
+    try {
+      await plansApi.deleteDevelopmentPlan(plan.code);
+      window.location.reload();
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : 'Unable to delete this plan.');
+    }
   };
 
   // Keep selectedPlan synced with latest state
@@ -302,6 +326,7 @@ export const PlansCataloguePage: React.FC = () => {
                 contractedMRRPaisa={mrr}
                 onViewDetails={handleViewDetails}
                 onEditPlan={handleEditPlan}
+                onDeletePlan={user?.roleCode === 'SUPER_ADMIN' && import.meta.env.DEV ? handleDeletePlan : undefined}
                 asOfDate={state.simulationSettings.currentDate}
               />
             );
@@ -345,9 +370,10 @@ export const PlansCataloguePage: React.FC = () => {
         onClose={() => setDrawerOpen(false)}
         initialTab={drawerTab}
         tenants={state.tenants}
+        featureModules={featureModules}
       />
 
-      {createOpen && <CreatePlanPanel onClose={() => setCreateOpen(false)} />}
+      {createOpen && <CreatePlanPanel onClose={() => setCreateOpen(false)} modules={featureModules} />}
 
       {/* Plan Access Preview Modal */}
       <PlanAccessPreviewModal
@@ -365,21 +391,54 @@ export const PlansCataloguePage: React.FC = () => {
   );
 };
 
-const CreatePlanPanel: React.FC<{ onClose: () => void }> = ({ onClose }) => {
-  const [form, setForm] = useState({ code: '', name: '', description: '', monthlyPricePaisa: 0, annualPricePaisa: 0, setupFeePaisa: 0, includedBranches: 1, extraBranchMonthlyPricePaisa: 0, maxBranches: 1, maxStaff: 10, maxDevices: 1, allowedModules: ['pos', 'services', 'clients', 'reports_basic'] });
+const CreatePlanPanel: React.FC<{ onClose: () => void; modules: FeatureModuleInfo[] }> = ({ onClose, modules }) => {
+  const [form, setForm] = useState({ name: '', description: '', monthlyPricePkr: '0', annualPricePkr: '0', setupFeePkr: '0', includedBranches: 1, extraBranchPkr: '0', maxBranches: 1, maxStaff: 10, maxDevices: 1, allowedModules: ['pos', 'services', 'clients', 'reports_basic'] });
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const submit = async () => {
     setSaving(true); setError('');
-    try { await plansApi.create(form); window.location.reload(); } catch (e) { setError(e instanceof Error ? e.message : 'Unable to create plan.'); setSaving(false); }
+    if (form.name.trim().length < 2) {
+      setError('Plan name must contain at least 2 characters.');
+      setSaving(false);
+      return;
+    }
+    try {
+      // Description is optional in the UI. Keep compatibility with older
+      // running API instances by sending a harmless generated fallback.
+      await plansApi.create({
+        name: form.name,
+        description: form.description.trim() || `${form.name.trim()} plan`,
+        monthlyPricePaisa: pkrToPaisaExact(form.monthlyPricePkr),
+        annualPricePaisa: pkrToPaisaExact(form.annualPricePkr),
+        setupFeePaisa: pkrToPaisaExact(form.setupFeePkr),
+        includedBranches: form.includedBranches,
+        extraBranchMonthlyPricePaisa: pkrToPaisaExact(form.extraBranchPkr),
+        maxBranches: form.maxBranches,
+        maxStaff: form.maxStaff,
+        maxDevices: form.maxDevices,
+        allowedModules: form.allowedModules,
+      });
+      window.location.reload();
+    } catch (e) { setError(e instanceof Error ? e.message : 'Unable to create plan.'); setSaving(false); }
   };
+  const generatedCode = form.name
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .replace(/_+/g, '_')
+    .replace(/^[^A-Z]+/, 'PLAN_')
+    .slice(0, 40) || 'PLAN';
   return <div className="fixed inset-0 z-50 bg-slate-900/40 flex justify-end" onMouseDown={onClose}>
     <div className="w-full max-w-xl h-full bg-white dark:bg-slate-900 shadow-2xl p-6 overflow-y-auto" onMouseDown={e => e.stopPropagation()}>
       <div className="flex items-center justify-between mb-6"><div><h2 className="text-lg font-bold">Create New Plan</h2><p className="text-xs text-slate-500">Saved as a draft until you publish its first version.</p></div><button onClick={onClose} className="text-slate-500">✕</button></div>
       <div className="space-y-4">
-        {([['code','Plan code'],['name','Plan name'],['description','Description']] as const).map(([key,label]) => <label key={key} className="block text-xs font-semibold text-slate-600">{label}<input value={form[key]} onChange={e => setForm({...form, [key]: e.target.value})} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" placeholder={key === 'code' ? 'SALON_PLUS' : ''}/></label>)}
-        <div className="grid grid-cols-2 gap-3">{([['monthlyPricePaisa','Monthly price (paisa)'],['annualPricePaisa','Annual price (paisa)'],['setupFeePaisa','Setup fee (paisa)'],['maxBranches','Max branches'],['maxStaff','Max staff'],['maxDevices','Max devices']] as const).map(([key,label]) => <label key={key} className="text-xs font-semibold text-slate-600">{label}<input type="number" min="0" value={form[key]} onChange={e => setForm({...form, [key]: Number(e.target.value)})} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"/></label>)}</div>
-        <div><div className="text-xs font-semibold text-slate-600 mb-2">Operational modules</div><div className="grid grid-cols-2 gap-2">{ALL_FEATURE_MODULES.filter(m => m.isConfigurable !== false && m.status !== 'partial').map(m => <label key={m.key} className="flex gap-2 items-center text-xs"><input type="checkbox" checked={form.allowedModules.includes(m.key)} onChange={e => setForm({...form, allowedModules: e.target.checked ? [...form.allowedModules, m.key] : form.allowedModules.filter(k => k !== m.key)})}/>{m.name}</label>)}</div></div>
+        <label className="block text-xs font-semibold text-slate-600">Plan name<input value={form.name} onChange={e => setForm({...form, name: e.target.value})} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" /></label>
+        <label className="block text-xs font-semibold text-slate-600">Plan code <span className="font-normal text-slate-400">(Auto-generated)</span><input value={generatedCode} readOnly aria-readonly="true" className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600" /></label>
+        <label className="block text-xs font-semibold text-slate-600">Description<textarea value={form.description} onChange={e => setForm({...form, description: e.target.value})} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" /></label>
+        <div className="grid grid-cols-2 gap-3">{([['monthlyPricePkr','Monthly Price (PKR)'],['annualPricePkr','Annual Price (PKR)'],['setupFeePkr','One-Time Setup Fee (PKR)'],['extraBranchPkr','Additional Branch Fee (PKR)'],['maxBranches','Max branches'],['maxStaff','Max staff'],['maxDevices','Max devices']] as const).map(([key,label]) => <label key={key} className="text-xs font-semibold text-slate-600">{label}<input type="number" min="0" step="0.01" value={form[key]} onChange={e => setForm({...form, [key]: ['monthlyPricePkr','annualPricePkr','setupFeePkr','extraBranchPkr'].includes(key) ? e.target.value : Number(e.target.value)})} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"/></label>)}</div>
+        <div><div className="text-xs font-semibold text-slate-600 mb-2">Operational modules</div><div className="grid grid-cols-2 gap-2">{modules.filter(m => m.isConfigurable !== false && m.status !== 'partial').map(m => <label key={m.key} className="flex gap-2 items-center text-xs"><input type="checkbox" checked={form.allowedModules.includes(m.key)} onChange={e => setForm({...form, allowedModules: e.target.checked ? [...form.allowedModules, m.key] : form.allowedModules.filter(k => k !== m.key)})}/>{m.name}</label>)}</div></div>
         {error && <div className="rounded-lg bg-rose-50 text-rose-700 px-3 py-2 text-xs">{error}</div>}
         <button disabled={saving} onClick={submit} className="w-full rounded-lg bg-[#9D2558] text-white py-2.5 text-sm font-semibold disabled:opacity-50">{saving ? 'Saving…' : 'Save Draft'}</button>
       </div>

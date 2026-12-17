@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import type { PrismaClient } from '@prisma/client';
-import { requireAuth, requirePagePermission } from '../auth/auth.middleware.js';
+import { requireAuth, requirePagePermission, requireRole } from '../auth/auth.middleware.js';
 import { createPlansController } from './plans.controller.js';
 
 export function createPlansRouter(prisma: PrismaClient): Router {
@@ -72,6 +72,12 @@ export function createPlansRouter(prisma: PrismaClient): Router {
     auth,
     requirePagePermission('PLANS_BUILDER', 'DEACTIVATE'),
     controller.unarchivePlan
+  );
+  router.delete(
+    '/:code',
+    auth,
+    requireRole('SUPER_ADMIN'),
+    controller.deleteDevelopmentPlan
   );
 
   return router;

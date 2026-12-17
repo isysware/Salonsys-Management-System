@@ -2077,4 +2077,389 @@ The Batch 1 P0 blockers are now **cleared for controlled QA testing**:
 
 Batch 2 may begin against the isolated QA databases only. It should execute the complete subscription/entitlement lifecycle, owner activation and first login, retry/dead-letter and replay, suspension/reactivation, quota enforcement, financial QA workflows, five-report filtered export reconciliation and broader authenticated browser acceptance. It must not apply migrations to `salonsys_platform_dev`, touch production, or clean the accidental development Operational fixture.
 
+## LOCAL DEVELOPMENT PLAN DELETE — SUPER ADMIN ONLY
+
+The local testing request for deleting an individual plan is implemented as a development-only operation. The backend requires `NODE_ENV=development`, the configured database name to be exactly `salonsys_platform_dev`, a connected-database identity recheck, an authenticated `SUPER_ADMIN` with the existing Plans Builder `DEACTIVATE` permission, and zero tenant/subscription references to the plan.
+
+The route is `DELETE /api/v1/plans/:code`. It is not available as a production or QA deletion mechanism. Existing plan codes, versions, UUIDs, public IDs and historical contracts are not regenerated or modified. Referenced plans are rejected with dependency counts. When safe, the transaction removes only the selected development plan's drafts, publication logs, entitlements, quotas, versions and plan row, then records `PLAN_DELETED_DEVELOPMENT`.
+
+The Plans Catalogue shows the delete control only in local development to a Super Admin and requires browser confirmation. The API remains authoritative and does not fabricate success.
+
+| Verification | Result |
+|---|---|
+| Backend TypeScript build | **PASS** |
+| Frontend Vite build | **PASS** |
+| Local API restart on port 4000 | **PASS**; `salonsys_platform_dev`, credentials redacted |
+| Unauthenticated delete request | **PASS**; HTTP 401 |
+| QA API health on ports 4001 and 5001 | **PASS** |
+| Existing plan deletion | **NOT RUN**; no existing plan was deleted |
+| Dependency-protection transaction | **CODE-PROTECTED; destructive live verification not run** |
+
+Files changed: `backend/src/modules/plans/plans.service.ts`, `backend/src/modules/plans/plans.controller.ts`, `backend/src/modules/plans/plans.routes.ts`, `frontend/src/api/domain.ts`, `frontend/src/features/plans/PlansCataloguePage.tsx`, `frontend/src/features/plans/components/PlanCard.tsx`, and this audit.
+
+This feature is ready for controlled local Super Admin testing. No QA, development or production data was deleted during automated verification.
+
+## AUTO-GENERATED CODES & REFERENCES — ALL MODULES
+
+The active Create New Plan form previously required a user-entered `code`. Plan creation now accepts the plan name only. The backend derives a normalized uppercase code, removes unsafe characters, prefixes names that do not begin with a letter, truncates safely, allocates a numeric suffix for collisions, and persists the final value behind the existing database unique constraint. Allocation is serialized with a PostgreSQL transaction advisory lock for concurrent creates. Existing plan codes, versions, UUIDs, public IDs, subscriptions and contract snapshots are unchanged.
+
+The frontend shows a read-only preview such as `SALON_PLUS`; the preview is informational and the backend response remains authoritative. Save Draft no longer requires manual code entry.
+
+| Module | Identifier | Generation method | Manual entry removed | Tested | Status |
+|---|---|---|---|---|---|
+| Plans | Plan `code` | Backend name normalization, collision suffix and DB unique constraint | **YES** | Build/schema only; live QA create pending | **IMPLEMENTED / QA PENDING** |
+| Plan versions | Version number / UUID / public ID | Existing version transaction and database sequences | N/A | Existing targeted coverage | **PRESERVED** |
+| Tenants / salons | UUID and six-digit `publicId` | Existing database sequence architecture | No manual system ID field found | Existing targeted coverage | **EXISTING IMPLEMENTATION** |
+| Subscriptions | UUID and six-digit `publicId` | Existing database sequence architecture | No manual system ID field found | Existing targeted coverage | **EXISTING IMPLEMENTATION** |
+| Invoices / payments / proofs / credits / refunds | UUIDs and legal/business references | Existing financial services | External payment references remain user-supplied where applicable | Existing financial suite | **EXTERNAL REFERENCES PRESERVED** |
+| Payment accounts / transfers | UUIDs and bank/account details | Existing backend generation; bank details remain external values | No system-code removal required | Existing financial suite | **EXTERNAL IDENTIFIERS PRESERVED** |
+| Portal users | UUID; username/email | Existing user workflow | Username remains a login identity, not a generated financial/business code | Existing auth/RBAC coverage | **REVIEWED** |
+
+### Verification and remaining gaps
+
+| Check | Result |
+|---|---|
+| SaaS backend build | **PASS** |
+| SaaS frontend build | **PASS** |
+| Prisma validation | **PASS** |
+| Existing-data compatibility | **PRESERVED; no existing rows changed** |
+| Six-digit public-ID architecture | **UNCHANGED; no second generator added** |
+| Live QA plan create without code | **NOT RUN**; requires a disposable authenticated QA write |
+| Duplicate-name and concurrency acceptance | **NOT RUN**; implementation exists but no PASS is claimed without isolated QA execution |
+| All-module browser create acceptance | **NOT TESTED**; source scan found no additional manual system-code field requiring this change |
+
+Next safe verification: isolated QA-only plan create using `Salon Plus`, two same-name creates, draft/publish, refresh persistence, returned six-digit public ID confirmation, and concurrent-create testing. No development or production migration is required.
+
+### Plan delete follow-up
+
+The initial delete route also required `PLANS_BUILDER.DEACTIVATE` in addition to the Super Admin role. This could hide/block the control for a Super Admin whose page-permission matrix did not expose that action. The route is now explicitly Super Admin-only while retaining the development-database and dependency guards. Backend build passed, and a temporary local plan was created and deleted successfully (`DELETE_TEST_PLAN`); no QA or production data was touched.
+
+### Development reset correction — verified
+
+The first reset attempt returned HTTP 500 and rolled back because `CustomerAdvanceAccount` rows were not included before tenant deletion. The reset service now deletes `customerAdvanceEntry` rows followed by `customerAdvanceAccount` rows before deleting tenants. After rebuilding and restarting the local API, the authorized reset completed against `salonsys_platform_dev` and reported deletion of 3 tenants, 3 subscriptions, 3 invoices, 3 payments, 1 payment account, 3 advance accounts, 3 branches, 3 owners, 16 integration delivery logs, 6 outbox events and related records. Read-only post-reset checks confirmed: tenants 0, subscriptions 0, invoices 0, payments 0, payment accounts 0, advance accounts 0; protected portal user 1, plans 4 and roles 6 preserved.
+
 **BATCH 1 STATUS: PASS for QA safety and isolated schema dry run. DEVELOPMENT MIGRATION: BLOCKED pending explicit approval. READY FOR CONTROLLED BATCH 2 QA — NOT A PRODUCTION RELEASE.**
+
+## DYNAMIC MODULE REGISTRY VERIFICATION
+
+### Current status: PARTIALLY DYNAMIC
+
+The Operational Modules list was not previously database-driven. The Plan Builder used the frontend constant `frontend/src/domain/constants/featureModules.ts` (`ALL_FEATURE_MODULES`) for Create and Edit checkbox rendering. The backend separately maintained the canonical 20-module catalogue in `backend/src/modules/plans/plans.service.ts` (`CANONICAL_FEATURE_ORDER` and `FEATURE_CATALOG_META`) and exposed it through `GET /api/v1/plans/features/catalog`, but the active Plan Builder forms were not consuming that endpoint.
+
+The active forms now load their module metadata from the backend catalogue endpoint. Create and Edit Plan checkboxes use the returned key, display name, category, description, status and configurability metadata. A verified local static catalogue remains only as a safe fallback if the catalogue request fails; this prevents a failed read from making an existing form unusable, but means the UI is not yet a pure database-registry client.
+
+| Requirement | Current result | Evidence / limitation |
+|---|---|---|
+| Central backend catalogue for active forms | **IMPLEMENTED** | `plans.service.ts` catalogue and `/plans/features/catalog`; Create/Edit forms now consume it |
+| Module key, name, description, active/configurability metadata | **IMPLEMENTED in backend catalogue** | Metadata is returned to the frontend; `status` represents implementation availability |
+| New backend-catalogue entry appears in Create/Edit | **YES** | Forms render the fetched catalogue rather than their primary hardcoded list |
+| New arbitrary database-registered module without code change | **NO** | Prisma `FeatureKey` is still a fixed enum; plan entitlements and validation require enum/migration support |
+| Existing plan/version/history preservation | **PRESERVED** | No migration or existing-row update performed; entitlements remain version snapshots |
+| New module auto-enabled for existing customers | **NO** | Existing subscriptions retain their stored `allowedModules` snapshots |
+| Operational backend enforcement | **EXISTING / VERIFIED BY SOURCE** | Operational entitlement middleware calls `assertFeatureEnabled`; UI-only enforcement is not relied upon |
+| Operational support for an arbitrary new module | **BLOCKED** | Operational path-to-feature mapping and actual module implementation must also be registered |
+
+### SaaS-to-Operational entitlement flow
+
+The existing integration sends approved plan/subscription entitlement snapshots through provisioning and subscription outbox events. Operational stores enabled features in its tenant entitlement JSON and enforces them in backend middleware. This preserves historical snapshots and prevents a newly added catalogue item from silently enabling itself for current customers. This batch did not perform QA writes, migrations or cross-database provisioning.
+
+### Additional create-form correction
+
+The Plan create schema was also corrected so `description` is optional. A blank description is normalized to an empty string; plan name and the backend-generated plan code remain authoritative. This resolves the prior `description: String must contain at least 2 character(s)` error without weakening code-generation or uniqueness rules.
+
+### Verification
+
+| Check | Result |
+|---|---|
+| SaaS backend TypeScript build | **PASS** |
+| SaaS frontend Vite build | **PASS** |
+| Prisma validation | **NOT RUN in this focused change** |
+| QA plan create / duplicate / concurrent registry test | **NOT RUN**; requires authenticated disposable QA writes |
+| Development/production database writes or migrations | **NONE** |
+| Existing financial and entitlement snapshots | **PRESERVED** |
+
+### Remaining blockers
+
+Full dynamic discovery still requires a deliberate schema/API design: a database-backed module registry (or a migration-safe replacement for the fixed `FeatureKey` enum), registry administration and audit controls, Operational registry/path mapping, and isolated QA tests for registration, plan draft/publish, entitlement delivery, replay, backend enforcement and default-disabled behavior. Registering a module must remain separate from implementing its Operational functionality. No migration or backfill was applied in this verification.
+
+### Live plan catalogue response compatibility correction
+
+The frontend mapper was rejecting a valid draft-only/effective-version plan response whenever `currentVersion` was absent, causing the shell message “Some live data could not be loaded” and “Incomplete plan detail response.” `frontend/src/api/liveModels.ts` now accepts `effectiveVersion` or `draftVersion` as the detail source and safely defaults an omitted `versions` array to empty. The correction is backward-compatible and does not change plan data or entitlement snapshots.
+
+Verification after the correction: frontend Vite build **PASS**; targeted `batch11dRefinements.test.ts` **6/6 PASS**. Local backend was restarted on port 4000 after the related plan-create schema fix; no database migration or production/QA write was performed.
+
+### Dashboard stale-data follow-up
+
+Read-only inspection of `salonsys_platform_dev` found one orphaned plan shell: `BASIC` has no current version, no versions and no draft. This was the direct reason the strict plan mapper raised `Incomplete plan detail response` and caused the dashboard-wide stale-data banner. `frontend/src/api/domain.ts` now loads plan details with `Promise.allSettled`, keeps valid plan records available and skips only the malformed row while leaving explicit Super Admin repair/deletion in control. No database row was silently deleted or fabricated. Frontend build remained **PASS** and the targeted suite remained **6/6 PASS**.
+
+## PLAN PRICING PKR/PAISA CONSISTENCY FIX
+
+### Root cause
+
+The Create New Plan form stored and submitted user-entered values under `*PricePaisa` fields while its labels explicitly said `paisa`. The Edit Plan drawer correctly converted persisted integer paisa to PKR for display, so a Create value of `1000` was interpreted as 1000 paisa and displayed later as PKR 10.00. The financial engine and database contract were not wrong; the Create form crossed the API boundary in the wrong unit.
+
+### Fix implemented
+
+- Create New Plan now labels user-facing fields as `Monthly Price (PKR)`, `Annual Price (PKR)`, `One-Time Setup Fee (PKR)` and `Additional Branch Fee (PKR)`.
+- User-facing create state stores PKR strings. The API payload converts each amount exactly once to canonical integer paisa.
+- Added shared `pkrToPaisaExact()` in `frontend/src/domain/calculations/money.ts`. It uses string/BigInt arithmetic, accepts up to two decimal places, rejects negative/malformed/overflow values, and avoids floating-point double conversion.
+- Edit Plan validation now uses the same shared exact converter. Existing `paisaToRupees()` and `formatPKR()` remain the single display path for persisted/API paisa.
+- Backend API/database fields remain explicitly `*PricePaisa`; no persisted prices, invoices, subscriptions or historical contracts were changed.
+
+Expected contract now holds: `1000 PKR -> 100000 paisa -> PKR 1,000.00`, `1250.50 PKR -> 125050 paisa -> PKR 1,250.50`, and `12000 PKR -> 1200000 paisa -> PKR 12,000.00`.
+
+### Scope review
+
+Plan cards, comparison, access preview, onboarding/subscription calculations, invoice snapshots, renewals and reports already consume canonical paisa values and use `formatPKR()` for display. No additional confirmed unit mismatch was changed. Draft edits and publication continue using backend paisa fields, so published versions and historical subscription contracts remain immutable.
+
+### Verification
+
+| Check | Result |
+|---|---|
+| Frontend build | **PASS** |
+| Backend build | **PASS** |
+| Exact PKR/paisa conversion examples | **PASS** |
+| Invalid precision/negative/overflow rejection | **PASS** |
+| Frontend financial regression suite | **548 PASS / 3 FAIL**; three existing AuthProvider harness render failures, no pricing-conversion failure |
+| QA create/save/reload browser workflow | **NOT RUN**; no isolated QA write performed in this focused change |
+| Development/production data changes | **NONE** |
+
+Files changed: `frontend/src/domain/calculations/money.ts`, `frontend/src/features/plans/PlansCataloguePage.tsx`, `frontend/src/features/plans/components/PlanDetailDrawer.tsx`, `frontend/src/test/financialEngine.test.ts`, and this audit. Historical financial data was preserved.
+
+## COMPLETE PLAN ENTITLEMENT & FEATURE ACCESS AUDIT
+
+### Executive verdict
+
+The SaaS plan and subscription snapshot path is **implemented and currently carrying the correct BASIC entitlement data into the isolated Operational QA database**. However, BASIC restrictions are **not release-safe** because Operational authorization is incomplete and fail-open in several cases. A missing entitlement, an empty/unknown feature map, or an unmapped route can result in access being allowed rather than denied. The current development tenant reported during manual testing is also not a valid entitlement acceptance case: its provisioning outbox is `DEAD_LETTER` after the Operational receiver rejected the owner-email collision with HTTP 409, so its Operational tenant mapping remains `PENDING`.
+
+This audit is source- and read-only-data based. No database writes, migrations, fixture cleanup, or financial postings were performed.
+
+### Actual BASIC plan and QA assignment evidence
+
+The live SaaS QA API (`localhost:4001`, database target `salonsys_platform_qa_batch2_20261214`) returned:
+
+- BASIC published version: **v1**, public ID `100001`.
+- Enabled modules: `pos`, `services`, `packages`, `clients`, `client_khata`, `expenses`, `reports_basic`.
+- Disabled from the 20-key catalogue: `appointments`, `bookings`, `cash`, `attendance`, `payroll`, `commission`, `tips`, `reports_advanced`, `inventory`, `vendors`, `loyalty`, `biometrics`, and `branded_sms`.
+- Quotas: 1 branch, 8 staff, 1 device.
+- The QA tenant records reference the same BASIC version ID `8a97ad0e-fff6-4cf0-b404-b83817722865` and preserve the versioned contract reference rather than deriving access from the plan name.
+
+The isolated Operational QA database (`salon_saas_qa_batch2_20261214`) was queried read-only and confirmed BASIC entitlement rows with the same seven enabled feature keys. Operational QA also contains STANDARD and PRO rows with distinct snapshots, showing that provisioning stores plan-specific snapshots rather than one global unrestricted setting. The QA service health endpoint returned database status `ok`; the SaaS QA database health endpoint returned the expected QA database target.
+
+### End-to-end entitlement data flow
+
+| Stage | Current result | Evidence / risk |
+|---|---|---|
+| Feature catalogue | **IMPLEMENTED** | SaaS `/plans/features/catalog` returned all 20 canonical keys. |
+| Published plan version | **IMPLEMENTED** | BASIC v1 is published and exposes seven allowed modules. |
+| Onboarding/subscription selection | **IMPLEMENTED in source** | `provisioning.helper.ts` and `subscriptions.service.ts` resolve the selected version and derive `allowedModules`. |
+| Contract snapshot | **IMPLEMENTED** | Snapshot stores `planVersionId`, modules, quotas and prices for historical contract safety. |
+| Outbox payload | **IMPLEMENTED** | Provisioning and plan/subscription events include the snapshot modules and quotas. |
+| Operational receiver | **IMPLEMENTED** | `integration.service.js` upserts `tenantEntitlement.enabledFeatures` and quotas. |
+| QA synchronized rows | **PASS read-only** | BASIC QA rows match the seven-key snapshot. |
+| Operational session | **PARTIAL** | Auth mapper carries entitlement data, but missing/invalid data is fail-open. |
+| Frontend navigation | **PARTIAL** | Sidebar and router filter by a local path-to-key map; several mappings are wrong or absent. |
+| Backend authorization | **PARTIAL / SECURITY GAP** | Middleware checks mapped paths, but unmapped paths and missing entitlements are allowed. |
+
+### Operational module coverage matrix
+
+| SaaS feature key | Operational route/API coverage | Entitlement check | Status |
+|---|---|---|---|
+| `pos` | `/pos`, `/invoices` | Backend + frontend mapped | **PARTIAL: mapped** |
+| `services` | `/services`, `/service-categories` | Backend + frontend mapped | **PARTIAL: mapped** |
+| `packages` | `/packages` | Backend + frontend mapped | **PARTIAL: mapped** |
+| `clients` | `/clients` | Backend + frontend mapped | **PARTIAL: mapped** |
+| `client_khata` | No distinct route/API entitlement mapping found | Not checked as its own key | **GAP** |
+| `appointments` | `/appointments`, `/calendar` | Backend + frontend mapped | **PARTIAL: mapped** |
+| `bookings` | `/bookings` | Backend + frontend mapped | **PARTIAL: mapped** |
+| `cash` | `/cash-drawers`, `/cash-transfers`, `/account-statements`, `/custody`, `/settlements` | Backend + frontend mapped | **PARTIAL: mapped** |
+| `expenses` | `/expenses`, `/expense-categories` | Backend + frontend mapped | **PARTIAL: mapped** |
+| `attendance` | `/attendance`, `/leaves`, `/holidays`, `/overtime` | Backend + frontend mapped | **PARTIAL: mapped** |
+| `payroll` | `/payroll` | Backend + frontend mapped | **PARTIAL: mapped** |
+| `commission` | `/commission` | **Incorrectly maps to `payroll` in backend**; frontend maps separately | **GAP** |
+| `tips` | `/tips` | Backend + frontend mapped | **PARTIAL: mapped** |
+| `reports_basic` | `/reports`, `/dashboard` | All reports map to basic | **GAP: advanced reports not separated** |
+| `reports_advanced` | No separate advanced route-key guard | Direct advanced report access can inherit `reports_basic` | **P0 GAP** |
+| `inventory` | `/inventory`, `/purchases`, stock routes | Backend + frontend mapped | **PARTIAL: mapped** |
+| `vendors` | Supplier/vendor routes are grouped under `inventory` | No distinct `vendors` enforcement | **GAP** |
+| `loyalty` | No Operational route/API found | Not enforced | **NOT IMPLEMENTED** |
+| `biometrics` | `/devices`, device settings | Backend maps to `biometrics`; frontend uses `devices` | **KEY MISMATCH** |
+| `branded_sms` | No Operational route/API found | Not enforced | **NOT IMPLEMENTED** |
+
+The route list confirms the Operational application has real modules for many keys, but the existence of a route is not equivalent to entitlement correctness. `client_khata`, `reports_advanced`, `vendors`, `loyalty`, and `branded_sms` require explicit treatment; a module absent from Operational must not be represented as enabled merely because it exists in the SaaS catalogue.
+
+### Confirmed authorization defects
+
+1. `Salon SAAS Final Software/backend/src/lib/entitlement.js` returns without error when the entitlement is missing, and only denies object-form features when a key is explicitly `false`. Missing entitlement and missing feature keys therefore fail open.
+2. `backend/src/middleware/authenticate.js` calls `featureForPath()` and passes `null` for unmapped paths; the entitlement guard explicitly allows a null feature key. Any protected API route not covered by the path table is not plan-gated.
+3. Backend `/commission` is mapped to `payroll`, not `commission`.
+4. Backend supplier/vendor routes are grouped under `inventory`, so a plan can be entitled to inventory while vendor capabilities are not independently controlled.
+5. Backend `/reports` and `/dashboard` are mapped only to `reports_basic`; no advanced-report distinction was found.
+6. Frontend `isTenantFeatureEnabled()` returns `true` when entitlement/features are absent and also returns `true` for an unknown object key. This means a stale or malformed session can display unrestricted navigation.
+7. Frontend route mapping uses `devices`, while the SaaS catalogue and backend use `biometrics`; this creates inconsistent behavior for device access.
+8. Sidebar filtering is only presentation-level. It cannot compensate for the backend gaps above, and direct URL/API access must still be denied by the backend.
+
+These are current contradictory source findings, not reopened historical bugs. Existing frontend tests explicitly assert the fail-open behavior for an undefined entitlement (`tenantFrontend.test.ts`), so those tests document current behavior rather than proving secure plan enforcement.
+
+### Quota enforcement
+
+Branch, user and staff creation services call `assertQuotaAvailable` using `maxBranches`, `maxUsers` and `maxStaff`. This is **implemented when a valid entitlement row exists**, and the isolated QA entitlement rows contain the expected BASIC values. The same helper does nothing when the entitlement or limit is absent, so quota protection is also fail-open for missing entitlement data. A distinct Operational `maxDevices` enforcement path was not found in the inspected service usages; device quota remains **unverified/gap**.
+
+Upgrade/downgrade snapshots are preserved on the SaaS side and Operational integration updates the tenant entitlement on plan/subscription events. Historical contract snapshots remain distinct from later plan versions. Full live upgrade, downgrade, suspension, expiry and reactivation acceptance was **NOT TESTED in this audit** because it requires write-based disposable QA workflows.
+
+### Current tenant-specific blocker
+
+The development tenant previously observed during manual testing has `PENDING_PROVISIONING`, no external Operational tenant mapping, and a `tenant.provisioned` outbox event in `DEAD_LETTER` after five attempts with receiver HTTP 409. The receiver rejected the owner email because it already belongs to another Operational tenant. Consequently, that tenant cannot be used to judge BASIC entitlement enforcement until its integration identity is repaired through an approved QA-safe workflow. The accidental development Operational fixture was not deleted or modified.
+
+### Verification status
+
+| Check | Result |
+|---|---|
+| SaaS QA API health/database identity | **PASS** |
+| Operational QA API health | **PASS** |
+| SaaS BASIC version/module snapshot | **PASS read-only** |
+| Operational BASIC entitlement snapshot | **PASS read-only** |
+| Cross-system owner provisioning for current dev tenant | **BLOCKED** by existing 409/dead-letter mapping conflict |
+| Direct disabled-module API denial for every key | **NOT TESTED**; requires authenticated write/read QA matrix |
+| Frontend direct-route denial for every key | **NOT TESTED**; browser matrix required |
+| Upgrade/downgrade/quota lifecycle | **NOT TESTED** in this read-only audit |
+| Backend/frontend builds | **NOT RUN in this focused audit** |
+| Database writes/migrations | **NONE** |
+
+### Final assessment and required next fixes
+
+The reported BASIC behavior is not caused by the SaaS BASIC snapshot itself: the snapshot and QA Operational row agree. The primary cause is the Operational entitlement boundary, which is currently **partially implemented and fail-open**. The local user-facing tenant is additionally blocked before entitlement evaluation because provisioning never completed.
+
+Required priority order:
+
+1. **P0:** Make tenant entitlement authorization fail closed for missing/invalid entitlement and require an explicit feature mapping for every tenant-scoped protected route/API.
+2. **P0:** Correct route-key mappings for `commission`, `reports_advanced`, `vendors`, `client_khata`, and `biometrics`; add explicit handling for unsupported catalogue keys.
+3. **P0:** Add backend direct-API regression tests proving BASIC receives 403 for every disabled capability, including advanced reports, vendor APIs and direct URLs where applicable.
+4. **P1:** Align frontend unknown/missing entitlement behavior with backend deny-by-default and filter navigation from one canonical mapping rather than a separate `devices`/`biometrics` vocabulary.
+5. **P1:** Add/verify Operational device quota enforcement and run isolated QA lifecycle tests for upgrade, downgrade, suspension, expiry and reactivation.
+6. **P1:** Resolve the disposable QA provisioning identity collision using a fresh QA-only owner identity; do not touch the accidental development fixture.
+
+Until items 1–3 are complete and tested, the Operational application is **NOT READY** to claim reliable BASIC plan restrictions, although the SaaS-to-Operational data snapshot path itself is currently carrying the expected modules.
+
+## FINAL PLAN MANAGEMENT, MODULE ENTITLEMENTS & REPORTING ACCESS ACCEPTANCE  DECEMBER 2026
+
+### Scope and outcome
+
+This focused implementation batch addressed the confirmed Operational entitlement fail-open defects and verified the plan-specific API boundary against the isolated QA database. No development/production database write, migration, financial posting, tenant cleanup, or retry of the development dead-letter event was performed.
+
+Overall result: **PARTIAL / NOT ACCEPTED for full release**. BASIC/STANDARD/PRO API boundaries now behave correctly for the tested routes, but full custom-plan lifecycle, every browser route, every export, and a database-driven arbitrary module-registration workflow remain unverified or incomplete.
+
+### Exact implementation changes
+
+Operational Salon Software:
+
+- Added `feature-registry.json` at the Operational project root as the canonical route/feature contract used by backend and frontend.
+- Added `backend/src/lib/featureRegistry.js` with normalized API path matching, implemented/known feature validation, and explicit common tenant-path allowlists.
+- Changed `backend/src/lib/entitlement.js` to fail closed for missing/invalid entitlements, unknown feature keys, disabled features, unsupported feature routes, blocked subscription mutations, and missing/invalid quotas. Authorization errors remain structured HTTP 403 errors.
+- Changed `backend/src/middleware/authenticate.js` to reject unmapped protected API paths with `FEATURE_MAPPING_MISSING`, apply the canonical mapping, require entitlement presence on every authenticated tenant request, and preserve 401 authentication and tenant-isolation checks.
+- Corrected commission, vendor, advanced-report, and biometrics route mappings. Basic reports and advanced reports are now separated by route classification.
+- Added device quota enforcement in `backend/src/modules/devices/device.service.js`.
+- Preserved entitlement snapshots containing known but currently unimplemented catalogue keys; those keys remain inaccessible because they have no implemented route mapping. This avoids invalidating existing PRO snapshots while preventing unsupported access.
+- Updated `backend/src/modules/auth/auth.mapper.js` to preserve array-form feature snapshots instead of coercing them into an ambiguous object.
+- Changed frontend `src/lib/tenant.ts` to use the same registry, deny missing/unknown features, protect direct routes, and remove the former local allow-all fallback. `src/types/auth.ts` now accepts the actual array or object entitlement shape.
+- Added backend focused tests in `backend/src/lib/entitlement.test.js` and updated `frontend/src/__tests__/tenantFrontend.test.ts` for deny-by-default and corrected route keys.
+
+The prior SaaS plan-management work remains in force: backend-generated plan codes, PKR-to-paisa conversion, dynamic backend catalogue loading, draft/publish version snapshots, immutable historical contracts, and plan deletion policy were not rewritten in this batch.
+
+### Canonical feature matrix
+
+| Feature key | SaaS registry | Operational page/API mapping | Plan selectable | Enforcement result |
+|---|---|---|---|---|
+| `pos` | Yes | POS/invoices | Yes | **Mapped and enforced** |
+| `services` | Yes | Services/categories | Yes | **Mapped and enforced** |
+| `packages` | Yes | Packages | Yes | **Mapped and enforced** |
+| `clients` | Yes | Clients | Yes | **Mapped and enforced** |
+| `client_khata` | Yes | No independent API/page route found | Yes | **PARTIAL; no independent enforcement** |
+| `appointments` | Yes | Appointments and appointment report | Yes | **Mapped and enforced** |
+| `bookings` | Yes | Bookings | Yes | **Mapped and enforced** |
+| `cash` | Yes | Drawers/transfers/statements/custody/settlements/accounts | Yes | **Mapped and enforced** |
+| `expenses` | Yes | Expenses/categories | Yes | **Mapped and enforced** |
+| `attendance` | Yes | Attendance/leaves/holidays/overtime/policy | Yes | **Mapped and enforced** |
+| `payroll` | Yes | Payroll/policy | Yes | **Mapped and enforced** |
+| `commission` | Yes | Commission | Yes | **Fixed; no longer payroll-mapped** |
+| `tips` | Yes | Tips | Yes | **Mapped and enforced** |
+| `reports_basic` | Yes | Basic report endpoints/dashboard | Yes | **Mapped and enforced** |
+| `reports_advanced` | Yes | Advanced analytics/report endpoints | Yes | **Mapped and enforced** |
+| `inventory` | Yes | Inventory/purchases/stock | Yes | **Mapped and enforced** |
+| `vendors` | Yes | Suppliers/vendors | Yes | **Fixed; independent from inventory** |
+| `loyalty` | Yes | No Operational implementation | Yes | **Explicitly unsupported/denied** |
+| `biometrics` | Yes | Devices | Yes | **Fixed to one canonical key** |
+| `branded_sms` | Yes | No Operational implementation | Yes | **Explicitly unsupported/denied** |
+
+The SaaS catalogue currently returns 20 fixed `FeatureKey` values. It is backend-authoritative for active Plan Builder forms, but it is not a fully database-registered arbitrary module registry: Prisma enum validation still requires source/schema support for a new key. New unsupported keys are rejected rather than silently enabled.
+
+### Plan management matrix
+
+| Feature | Frontend | Backend | Database/snapshot | Browser | Result |
+|---|---|---|---|---|---|
+| Auto-generated plan code | Existing implementation | Authoritative generation/unique validation | Preserved | Prior targeted evidence | **PASS from prior verified batch** |
+| PKR input and paisa persistence | Existing implementation | Paisa contract preserved | Historical values unchanged | Prior targeted evidence | **PASS from prior verified batch** |
+| Create plan/save draft | Implemented | Implemented | Real draft/version records | Fresh write not repeated | **PARTIAL / NOT RE-ACCEPTED here** |
+| Edit draft | Implemented | Implemented | Published versions immutable | Fresh browser flow not run | **PARTIAL** |
+| Publish/version history | Implemented | Implemented | Snapshot references preserved | Fresh browser flow not run | **PARTIAL** |
+| Dynamic module selection | Backend catalogue consumed; safe fallback remains | Canonical feature keys validated | Versioned selections preserved | Browser create/edit not run | **PARTIAL** |
+| Assignment to salon | Implemented in SaaS service | Versioned contract snapshot | QA records reference BASIC v1 | Browser assignment not run | **PASS source/read-only QA; E2E pending** |
+| Archive/delete policy | Implemented under existing authorization policy | Development-only delete guard preserved | No historical rewrite | Not re-run | **PASS source; QA action not run** |
+
+### Reporting access matrix
+
+| Report family/page | Feature key | BASIC | STANDARD | PRO | API result |
+|---|---|---:|---:|---:|---|
+| Sales/invoices, unpaid, income/expense, detailed expenses, tax, debit/credit | `reports_basic` | Allowed | Allowed | Allowed | Basic routes mapped |
+| Appointment report | `appointments` | Denied | Allowed | Allowed | Uses appointment entitlement, not reports-basic fallback |
+| Operating profit, payment accounts, inventory analytics, attendance, staff performance/salary/commission, tips statement, detailed income/COGS | `reports_advanced` (or module-specific inventory/attendance where applicable) | Denied | Allowed where snapshot includes advanced | Allowed | Advanced route mapping fixed |
+| Client-side PDF/XLSX exports | Same page/API entitlement | Not independently accessible | Role + plan required | Role + plan required | No separate backend export namespace found; export depends on authorized report data response |
+
+The API route matrix was executed against current source on isolated QA using signed test sessions generated from existing QA user rows without changing credentials or data:
+
+| Plan | Appointments | Advanced report | Vendors | Result |
+|---|---:|---:|---:|---|
+| BASIC | 403 `MODULE_NOT_ENTITLED` | 403 `MODULE_NOT_ENTITLED` | 403 `MODULE_NOT_ENTITLED` | **PASS** |
+| STANDARD | 200 | 200 | 403 `MODULE_NOT_ENTITLED` | **PASS** |
+| PRO | 200 | 200 | 200 | **PASS** |
+
+Inventory direct API was also tested with BASIC and returned 403. An enabled POS root GET returned 404 after authentication (route contract has no root GET), proving entitlement passed and the remaining response was route-specific rather than an authorization bypass.
+
+### Quota and lifecycle matrix
+
+| Area | Implementation | Verification | Result |
+|---|---|---|---|
+| Branch quota | Existing service check, now missing-limit fail closed | Source + QA rows | **PARTIAL; above-limit write not run this batch** |
+| Staff quota | Existing service check, now missing-limit fail closed | Source + QA rows | **PARTIAL** |
+| User quota | Existing service check, now missing-limit fail closed | Source + QA rows | **PARTIAL** |
+| Device quota | Added active-device check using `maxDevices` | Unit/source verified | **PASS implementation; live over-limit write not run** |
+| Upgrade/downgrade | SaaS snapshot and integration update code exists | Full QA lifecycle not run | **BLOCKED / NOT TESTED** |
+| Suspension/expiry/reactivation | Status guard exists | Full QA lifecycle not run | **BLOCKED / NOT TESTED** |
+| Replay/idempotency | Existing integration contract preserved | No new write/replay run in this batch | **NOT TESTED** |
+
+### Test evidence
+
+| Test/check | Result |
+|---|---|
+| Operational backend build | **PASS** (`Backend ESM syntax verified: 146 files`) |
+| Operational frontend Vite build | **PASS** |
+| Operational frontend TypeScript check | **PASS** (`tsc --noEmit`) |
+| Entitlement/mapping unit tests | **PASS: 4/4** |
+| Read-only QA entitlement validation | **PASS: 9/9 rows** across BASIC, STANDARD and PRO; database confirmed `salon_saas_qa_batch2_20261214` |
+| Authenticated QA BASIC/STANDARD/PRO direct API matrix | **PASS for tested endpoints** |
+| SaaS QA BASIC version/module snapshot | **PASS read-only**; seven expected modules and quotas confirmed |
+| Full frontend node test runner | **BLOCKED** by host resource error `uv_os_get_passwd ENOMEM`; not converted to PASS |
+| Full backend regression suite | **NOT RUN**; default suites include database/isolation fixtures and require a separately approved isolated test command |
+| Custom-plan create/assign/sync | **NOT TESTED** in this batch; requires disposable write lifecycle and receiver identity setup |
+| Authenticated Chrome/browser sidebar/direct-route/refresh/relogin | **NOT TESTED** in this batch; browser execution prerequisite was unavailable during final run |
+| Development/production writes or migrations | **NONE** |
+
+### Remaining blockers and readiness
+
+1. `client_khata` is still a SaaS entitlement key without an independent Operational route/API mapping; it must either be implemented and mapped or removed from selectable working entitlements with an explicit migration-safe policy.
+2. `loyalty` and `branded_sms` remain catalogue keys without Operational functionality. They are now denied safely, not falsely presented as working.
+3. SaaS module registration remains enum/source controlled rather than fully database-driven. A future registry migration requires separate schema approval and isolated migration testing.
+4. Full custom-plan lifecycle, upgrade/downgrade/suspension/replay and quota-over-limit acceptance remain unverified.
+5. Full authenticated browser testing and the complete regression suite remain outstanding; the frontend test runner also needs host resource recovery before execution.
+
+Final readiness: **NOT ACCEPTED for final local release sign-off yet**. The critical BASIC disabled-feature API bypasses tested in this batch are fixed and fail closed, but the required full plan-management, browser, custom-plan, export, quota and lifecycle acceptance evidence is incomplete.

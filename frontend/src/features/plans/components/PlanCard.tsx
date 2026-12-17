@@ -20,6 +20,7 @@ import {
   FileCheck,
   ShieldAlert,
   Clock,
+  Trash2,
 } from 'lucide-react';
 
 interface PlanCardProps {
@@ -28,6 +29,7 @@ interface PlanCardProps {
   contractedMRRPaisa: number;
   onViewDetails: (plan: Plan) => void;
   onEditPlan: (plan: Plan) => void;
+  onDeletePlan?: (plan: Plan) => void;
   asOfDate?: string;
 }
 
@@ -37,6 +39,7 @@ export const PlanCard: React.FC<PlanCardProps> = ({
   contractedMRRPaisa,
   onViewDetails,
   onEditPlan,
+  onDeletePlan,
   asOfDate = '2026-11-02',
 }) => {
   const current = getEffectivePlanVersion(plan, asOfDate);
@@ -236,6 +239,16 @@ export const PlanCard: React.FC<PlanCardProps> = ({
           <Edit3 className="w-3.5 h-3.5" />
           <span>{hasDraft ? 'Resume Draft' : 'Edit Version'}</span>
         </button>
+        {onDeletePlan && (
+          <button
+            onClick={() => onDeletePlan(plan)}
+            className="py-2 px-2.5 text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg transition-colors flex items-center justify-center"
+            title="Delete this plan from local development"
+            aria-label={`Delete ${plan.code} plan`}
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
+        )}
       </div>
     </div>
   );

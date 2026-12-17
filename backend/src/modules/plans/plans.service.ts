@@ -23,7 +23,8 @@ import {
 import { serializePaisaDTO, toPaisaBigInt } from '../../lib/money.js';
 import type { AuthenticatedActorContext } from '../../types/express.js';
 import { recordAuditEvent } from '../audit/audit.service.js';
-import { type PlanCode } from '../../lib/planCode.js';
+import { derivePlanCode, type PlanCode } from '../../lib/planCode.js';
+import { assertConnectedDatabase, databaseName } from '../../config/databaseTarget.js';
 
 export const CANONICAL_FEATURE_ORDER: readonly FeatureKey[] = [
   'pos',
@@ -48,28 +49,28 @@ export const CANONICAL_FEATURE_ORDER: readonly FeatureKey[] = [
   'branded_sms',
 ];
 
-type FeatureCatalogEntry = { key: FeatureKey; name: string; category: string; isCore: boolean; isConfigurable?: boolean; status?: 'implemented' | 'partial' | 'unavailable' };
+export type FeatureCatalogEntry = { key: FeatureKey; name: string; category: string; description: string; isCore: boolean; isConfigurable?: boolean; status?: 'implemented' | 'partial' | 'unavailable' };
 export const FEATURE_CATALOG_META: readonly FeatureCatalogEntry[] = [
-  { key: 'pos', name: 'POS Billing Counter', category: 'POS & Billing', isCore: true, isConfigurable: true, status: 'implemented' },
-  { key: 'services', name: 'Service Catalogue', category: 'Services & Packages', isCore: true, isConfigurable: true, status: 'implemented' },
-  { key: 'packages', name: 'Bridal & Groom Packages', category: 'Services & Packages', isCore: false },
-  { key: 'clients', name: 'Client Directory', category: 'Clients & Khata', isCore: true },
-  { key: 'client_khata', name: 'Client Credit Khata', category: 'Clients & Khata', isCore: true },
-  { key: 'appointments', name: 'Appointment Calendar', category: 'Appointments & Bookings', isCore: false },
-  { key: 'bookings', name: 'Booking Management', category: 'Appointments & Bookings', isCore: false },
-  { key: 'cash', name: 'Cash Drawer Management', category: 'Cash & Expenses', isCore: false },
-  { key: 'expenses', name: 'Expense Tracking', category: 'Cash & Expenses', isCore: true },
-  { key: 'attendance', name: 'Staff Attendance', category: 'Staff & Payroll', isCore: false },
-  { key: 'payroll', name: 'Staff Payroll Register', category: 'Staff & Payroll', isCore: false },
-  { key: 'commission', name: 'Stylist Commission Matrix', category: 'Commissions & Tips', isCore: false },
-  { key: 'tips', name: 'Tip Management', category: 'Commissions & Tips', isCore: false },
-  { key: 'reports_basic', name: 'Basic Sales Reports', category: 'Reports & Analytics', isCore: true },
-  { key: 'reports_advanced', name: 'Advanced Financial Analytics', category: 'Reports & Analytics', isCore: false },
-  { key: 'inventory', name: 'Retail & Consumables Inventory', category: 'Inventory & Vendors', isCore: false },
-  { key: 'vendors', name: 'Vendor & Supplier Khata', category: 'Inventory & Vendors', isCore: false },
-  { key: 'loyalty', name: 'Customer Loyalty Points', category: 'Loyalty & Engagement', isCore: false, isConfigurable: false, status: 'unavailable' },
-  { key: 'biometrics', name: 'Biometric Device Sync', category: 'Hardware & Integration', isCore: false, isConfigurable: false, status: 'partial' },
-  { key: 'branded_sms', name: 'Branded SMS Notifications', category: 'Hardware & Integration', isCore: false, isConfigurable: false, status: 'unavailable' },
+  { key: 'pos', name: 'POS Billing Counter', category: 'POS & Billing', description: 'Quick billing, itemized invoices and receipt printing.', isCore: true, isConfigurable: true, status: 'implemented' },
+  { key: 'services', name: 'Service Catalogue', category: 'Services & Packages', description: 'Treatment menu with durations, tags and pricing.', isCore: true, isConfigurable: true, status: 'implemented' },
+  { key: 'packages', name: 'Bridal & Groom Packages', category: 'Services & Packages', description: 'Bundled treatments and package pricing.', isCore: false },
+  { key: 'clients', name: 'Client Directory', category: 'Clients & Khata', description: 'Customer profiles, history and preferences.', isCore: true },
+  { key: 'client_khata', name: 'Client Credit Khata', category: 'Clients & Khata', description: 'Customer credit ledger and settlement tracking.', isCore: true },
+  { key: 'appointments', name: 'Appointment Calendar', category: 'Appointments & Bookings', description: 'Stylist calendar and conflict-aware scheduling.', isCore: false },
+  { key: 'bookings', name: 'Booking Management', category: 'Appointments & Bookings', description: 'Walk-in, phone and advance booking queues.', isCore: false },
+  { key: 'cash', name: 'Cash Drawer Management', category: 'Cash & Expenses', description: 'Opening float, withdrawals and reconciliation.', isCore: false },
+  { key: 'expenses', name: 'Expense Tracking', category: 'Cash & Expenses', description: 'Operating expense records and categories.', isCore: true },
+  { key: 'attendance', name: 'Staff Attendance', category: 'Staff & Payroll', description: 'Check-in, check-out, leave and shifts.', isCore: false },
+  { key: 'payroll', name: 'Staff Payroll Register', category: 'Staff & Payroll', description: 'Salary calculations, advances and payslips.', isCore: false },
+  { key: 'commission', name: 'Stylist Commission Matrix', category: 'Commissions & Tips', description: 'Tiered commissions for services and retail.', isCore: false },
+  { key: 'tips', name: 'Tip Management', category: 'Commissions & Tips', description: 'Tip recording, pooling and distribution.', isCore: false },
+  { key: 'reports_basic', name: 'Basic Sales Reports', category: 'Reports & Analytics', description: 'Daily sales, category revenue and closing statements.', isCore: true },
+  { key: 'reports_advanced', name: 'Advanced Financial Analytics', category: 'Reports & Analytics', description: 'P&L, utilization, retention and margin analytics.', isCore: false },
+  { key: 'inventory', name: 'Retail & Consumables Inventory', category: 'Inventory & Vendors', description: 'Stock valuation, alerts, barcodes and audits.', isCore: false },
+  { key: 'vendors', name: 'Vendor & Supplier Khata', category: 'Inventory & Vendors', description: 'Supplier invoices, credit accounts and payments.', isCore: false },
+  { key: 'loyalty', name: 'Customer Loyalty Points', category: 'Loyalty & Engagement', description: 'Points accumulation and redemption at checkout.', isCore: false, isConfigurable: false, status: 'unavailable' },
+  { key: 'biometrics', name: 'Biometric Device Sync', category: 'Hardware & Integration', description: 'Fingerprint and facial device synchronization.', isCore: false, isConfigurable: false, status: 'partial' },
+  { key: 'branded_sms', name: 'Branded SMS Notifications', category: 'Hardware & Integration', description: 'Appointment, receipt and promotional SMS gateway.', isCore: false, isConfigurable: false, status: 'unavailable' },
 ] as const;
 
 export const FEATURE_DEPENDENCIES_META: Partial<
@@ -545,7 +546,6 @@ export async function createPlanDraft(
 }
 
 export interface CreatePlanInput {
-  code: string;
   name: string;
   description: string;
   monthlyPricePaisa: number;
@@ -565,10 +565,7 @@ export async function createPlan(
   actor: AuthenticatedActorContext,
   input: CreatePlanInput
 ) {
-  const code = input.code.trim().toUpperCase();
-  if (await prisma.plan.findUnique({ where: { code }, select: { id: true } })) {
-    throw new ConflictError(`Plan code '${code}' is already in use.`, undefined, 'PLAN_CODE_EXISTS');
-  }
+  const baseCode = derivePlanCode(input.name);
   const unsupported = input.allowedModules.filter((key) => {
     const meta = FEATURE_CATALOG_META.find((item) => item.key === key);
     return !meta || meta.isConfigurable === false || meta.status === 'unavailable' || meta.status === 'partial';
@@ -582,9 +579,20 @@ export async function createPlan(
   const annual = toPaisaBigInt(input.annualPricePaisa, 'annualPricePaisa');
   const setup = toPaisaBigInt(input.setupFeePaisa, 'setupFeePaisa');
   const extra = toPaisaBigInt(input.extraBranchMonthlyPricePaisa, 'extraBranchMonthlyPricePaisa');
-  validatePlanDraftRules({ planCode: code, monthlyPricePaisa: monthly, annualPricePaisa: annual, setupFeePaisa: setup, includedBranches: input.includedBranches, extraBranchMonthlyPricePaisa: extra, maxBranches: input.maxBranches, maxStaff: input.maxStaff, maxDevices: input.maxDevices });
+  validatePlanDraftRules({ planCode: baseCode, monthlyPricePaisa: monthly, annualPricePaisa: annual, setupFeePaisa: setup, includedBranches: input.includedBranches, extraBranchMonthlyPricePaisa: extra, maxBranches: input.maxBranches, maxStaff: input.maxStaff, maxDevices: input.maxDevices });
   const normalizedModules = validateAndNormalizeFeatureList(input.allowedModules);
+  let createdCode = baseCode;
   await prisma.$transaction(async (tx) => {
+    // Serialize generated-code allocation across concurrent plan creations.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('salonsys:plan-code-generation'))`;
+    let code = baseCode;
+    for (let suffix = 2; suffix < 10000; suffix += 1) {
+      const taken = await tx.plan.findUnique({ where: { code }, select: { id: true } });
+      if (!taken) break;
+      const suffixText = `_${suffix}`;
+      code = `${baseCode.slice(0, 40 - suffixText.length)}${suffixText}`;
+    }
+    createdCode = code;
     const plan = await tx.plan.create({ data: { code, name: input.name.trim(), description: input.description.trim() } });
     const draft = await tx.planDraftVersion.create({ data: {
       planId: plan.id, targetVersionNumber: 1, name: input.name.trim(), description: input.description.trim(),
@@ -594,8 +602,8 @@ export async function createPlan(
     } });
     await recordAuditEvent(tx, { actorId: actor.userId, actorName: actor.name, actorRole: actor.roleCode, action: 'PLAN_DRAFT_CREATED', entity: 'Plan', entityId: plan.id, eventType: 'plan', details: { planCode: code, initialDraft: true, draftId: draft.id }, ipAddress: actor.ipAddress, correlationId: actor.correlationId });
   });
-  const created = await prisma.plan.findUniqueOrThrow({ where: { code }, include: { currentVersion: { include: { entitlements: true, quota: true } }, versions: { include: { entitlements: true, quota: true }, orderBy: { versionNumber: 'desc' } }, draftVersion: true } });
-  return { code: created.code, name: created.name, description: created.description, isArchived: created.isArchived, currentVersion: null, effectiveVersion: null, versions: [], draftVersion: created.draftVersion ? serializePlanDraftDto(created.draftVersion, code) : null };
+  const created = await prisma.plan.findUniqueOrThrow({ where: { code: createdCode }, include: { currentVersion: { include: { entitlements: true, quota: true } }, versions: { include: { entitlements: true, quota: true }, orderBy: { versionNumber: 'desc' } }, draftVersion: true } });
+  return { code: created.code, name: created.name, description: created.description, isArchived: created.isArchived, currentVersion: null, effectiveVersion: null, versions: [], draftVersion: created.draftVersion ? serializePlanDraftDto(created.draftVersion, created.code) : null };
 }
 
 export interface UpdatePlanDraftInput {
@@ -990,4 +998,58 @@ export async function setPlanArchiveStatus(
     version: updated.version,
     updatedAt: updated.updatedAt.toISOString(),
   };
+}
+
+export async function deleteDevelopmentPlan(
+  prisma: PrismaClient,
+  actor: AuthenticatedActorContext,
+  planCode: PlanCode,
+) {
+  if (process.env.NODE_ENV !== 'development' || databaseName(process.env.DATABASE_URL) !== 'salonsys_platform_dev') {
+    throw new ConflictError('Plan deletion is available only for the local development database.', undefined, 'DEVELOPMENT_ONLY');
+  }
+  await assertConnectedDatabase(prisma, 'salonsys_platform_dev');
+
+  const existing = await prisma.plan.findUnique({
+    where: { code: planCode },
+    include: { versions: { select: { id: true } } },
+  });
+  if (!existing) throw new NotFoundError(`Plan '${planCode}' was not found.`, 'PLAN_NOT_FOUND');
+
+  const [tenantCount, subscriptionCount] = await Promise.all([
+    prisma.tenant.count({ where: { contractPlanCode: planCode } }),
+    prisma.subscription.count({ where: { planCode } }),
+  ]);
+  if (tenantCount || subscriptionCount) {
+    throw new ConflictError(
+      `Plan '${planCode}' cannot be deleted while ${tenantCount} tenant(s) or ${subscriptionCount} subscription(s) reference it. Archive it or remove the dependent development records first.`,
+      { tenantCount, subscriptionCount },
+      'PLAN_HAS_DEPENDENCIES',
+    );
+  }
+
+  return prisma.$transaction(async (tx) => {
+    const versionIds = existing.versions.map((version) => version.id);
+    await tx.planDraftVersion.deleteMany({ where: { planId: existing.id } });
+    await tx.planPublicationLog.deleteMany({ where: { planId: existing.id } });
+    if (versionIds.length) {
+      await tx.planFeatureEntitlement.deleteMany({ where: { planVersionId: { in: versionIds } } });
+      await tx.planUsageQuota.deleteMany({ where: { planVersionId: { in: versionIds } } });
+      await tx.planVersion.deleteMany({ where: { id: { in: versionIds } } });
+    }
+    const removed = await tx.plan.delete({ where: { id: existing.id } });
+    await recordAuditEvent(tx, {
+      actorId: actor.userId,
+      actorName: actor.name,
+      actorRole: actor.roleCode,
+      action: 'PLAN_DELETED_DEVELOPMENT',
+      entity: 'Plan',
+      entityId: removed.id,
+      eventType: 'plan',
+      details: { planCode: removed.code, deletedVersionCount: versionIds.length },
+      ipAddress: actor.ipAddress,
+      correlationId: actor.correlationId,
+    });
+    return { code: removed.code, name: removed.name, deletedVersionCount: versionIds.length };
+  });
 }
