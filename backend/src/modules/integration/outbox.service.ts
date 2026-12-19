@@ -4,7 +4,7 @@ import type { OutboxDeliveryStatus, Prisma, PrismaClient } from '@prisma/client'
 import { ConflictError, NotFoundError } from '../../lib/errors.js';
 import type { AuthenticatedActorContext } from '../../types/express.js';
 import { recordAuditEvent, type PrismaTx } from '../audit/audit.service.js';
-import { INTEGRATION_CONTRACT_VERSION } from './delivery.service.js';
+import { INTEGRATION_CONTRACT_VERSION, deliverOutboxEvent } from './delivery.service.js';
 import { assertIntegrationBoundary } from './integrationSafety.js';
 import { assertConnectedDatabase } from '../../config/databaseTarget.js';
 
@@ -206,7 +206,23 @@ export async function requestOwnerActivation(prisma: PrismaClient, actor: Authen
   });
   await assertConnectedDatabase(prisma, env.INTEGRATION_EXPECTED_DATABASE!);
   if (!env.OPERATIONAL_INTEGRATION_ENABLED || !env.OPERATIONAL_INTEGRATION_URL || !env.OPERATIONAL_INTEGRATION_TOKEN) throw new ConflictError('Operational integration is not enabled or configured.', undefined, 'INTEGRATION_UNAVAILABLE');
-  const mapping = await prisma.externalAppTenantMapping.findUnique({ where: { tenantId } });
+  let mapping = await prisma.externalAppTenantMapping.findUnique({ where: { tenantId } });
+  if (!mapping || mapping.syncStatus !== 'SYNCED' || !mapping.externalTenantId || !mapping.externalOwnerUserId) {
+    const provisionEvent = await prisma.transactionalOutboxEvent.findFirst({
+      where: { aggregateId: tenantId, eventType: 'tenant.provisioned' },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (provisionEvent && provisionEvent.status !== 'DELIVERED') {
+      if (provisionEvent.status !== 'PENDING') {
+        await prisma.transactionalOutboxEvent.update({
+          where: { id: provisionEvent.id },
+          data: { status: 'PENDING', nextRetryAt: null, lastError: null },
+        });
+      }
+      await deliverOutboxEvent(prisma, provisionEvent.id);
+      mapping = await prisma.externalAppTenantMapping.findUnique({ where: { tenantId } });
+    }
+  }
   if (!mapping || mapping.syncStatus !== 'SYNCED' || !mapping.externalTenantId || !mapping.externalOwnerUserId) throw new ConflictError('Salon is not fully provisioned in the operational system.', { syncStatus: mapping?.syncStatus ?? 'MISSING' }, 'OPERATIONAL_NOT_SYNCED');
   const body = JSON.stringify({ tenantId: mapping.externalTenantId, ownerUserId: mapping.externalOwnerUserId });
   const signature = createHmac('sha256', env.OPERATIONAL_INTEGRATION_TOKEN).update(body).digest('hex');

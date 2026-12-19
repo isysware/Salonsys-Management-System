@@ -50,11 +50,15 @@ type SettingsTab =
   | 'AUDIT_LOG';
 
 export function SettingsCenterPage() {
-  const { state, dispatch } = usePlatformStore();
+  const { state, refreshFromBackend } = usePlatformStore();
   const { user } = useAuth();
   const currentSettings = selectSystemSettings(state);
 
   const [activeTab, setActiveTab] = useState<SettingsTab>('COMPANY_PROFILE');
+  const [savedBaseline, setSavedBaseline] = useState<SystemSettings>(() =>
+    JSON.parse(JSON.stringify(currentSettings))
+  );
+  const [isSaving, setIsSaving] = useState(false);
   const [draftSettings, setDraftSettings] = useState<SystemSettings>(() =>
     JSON.parse(JSON.stringify(currentSettings))
   );
@@ -69,6 +73,7 @@ export function SettingsCenterPage() {
       .get()
       .then((res) => {
         if (res && typeof res === 'object') {
+          setSavedBaseline((prev) => ({ ...prev, ...(res as Partial<SystemSettings>) }));
           setDraftSettings((prev) => ({ ...prev, ...(res as Partial<SystemSettings>) }));
         }
       })
@@ -86,8 +91,8 @@ export function SettingsCenterPage() {
 
   // Check if draft has unsaved changes
   const isDirty = useMemo(() => {
-    return JSON.stringify(draftSettings) !== JSON.stringify(currentSettings);
-  }, [draftSettings, currentSettings]);
+    return JSON.stringify(draftSettings) !== JSON.stringify(savedBaseline);
+  }, [draftSettings, savedBaseline]);
 
   // Validation function
   const validate = (): boolean => {
@@ -131,26 +136,40 @@ export function SettingsCenterPage() {
   };
 
   const handleSaveChanges = async () => {
-    if (!validate()) {
+    if (isSaving || !validate()) {
       return;
     }
+    setIsSaving(true);
     setErrorToast(null);
     try {
-      const saved = await settingsApi.update(draftSettings);
+      const updatePayload = {
+        companyProfile: draftSettings.companyProfile,
+        regional: draftSettings.regional,
+        taxAndDiscounts: draftSettings.taxAndDiscounts,
+        billingDefaults: draftSettings.billingDefaults,
+      };
+      const saved = await settingsApi.update(updatePayload);
       if (saved && typeof saved === 'object') {
+        setSavedBaseline((prev) => ({ ...prev, ...(saved as Partial<SystemSettings>) }));
         setDraftSettings((prev) => ({ ...prev, ...(saved as Partial<SystemSettings>) }));
       }
-      setSuccessToast('System settings saved to PostgreSQL successfully.');
+      await refreshFromBackend?.();
+      setSuccessToast('Settings saved successfully');
     } catch (err) {
       setErrorToast(err instanceof ApiError ? err.message : 'Failed to save system settings.');
+    } finally {
+      setIsSaving(false);
     }
+
   };
 
   const handleResetToDefaults = async () => {
+    setIsSaving(true);
     setErrorToast(null);
     try {
       const reset = await settingsApi.reset();
       if (reset && typeof reset === 'object') {
+        setSavedBaseline((prev) => ({ ...prev, ...(reset as Partial<SystemSettings>) }));
         setDraftSettings((prev) => ({ ...prev, ...(reset as Partial<SystemSettings>) }));
       }
       setIsResetModalOpen(false);
@@ -167,6 +186,7 @@ export function SettingsCenterPage() {
     );
     if (!confirmed) return;
     setIsDevResetting(true);
+    setIsSaving(true);
     setErrorToast(null);
     try {
       const result = await developerApi.resetDevelopmentData();
@@ -275,7 +295,7 @@ export function SettingsCenterPage() {
           <button
             type="button"
             onClick={handleSaveChanges}
-            disabled={!isDirty}
+            disabled={!isDirty || isSaving}
             className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 shadow-sm transition-all cursor-pointer ${
               isDirty
                 ? 'bg-gradient-to-r from-[#9D2558] to-[#801D48] text-white hover:opacity-95 shadow-[#9D2558]/20'

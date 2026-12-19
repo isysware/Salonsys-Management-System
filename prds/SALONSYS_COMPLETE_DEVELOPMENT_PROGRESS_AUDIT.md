@@ -2624,3 +2624,316 @@ No separate server-side export namespace was found in the Operational applicatio
 | Authenticated browser refresh/relogin | NOT TESTED |
 
 Final status: **PARTIAL / NOT ACCEPTED for final local release sign-off**. The plan-management API and the previously vulnerable entitlement paths are now materially safer and directly verified in isolated QA. Release acceptance still requires a disposable custom-plan provisioning lifecycle, no-Khata live denial, quota/lifecycle/replay tests, report export verification, and authenticated Chrome browser evidence. No development or production migration is authorized by this result.
+
+## FINAL PLAN SYSTEM  30-MINUTE FOCUSED E2E CLOSURE
+
+## FINAL QA RUNTIME RECOVERY & CUSTOM PLAN LIVE E2E
+
+## FINAL QA FRONTEND RECOVERY & API-FIRST PLAN E2E ACCEPTANCE
+
+## FINAL CUSTOM PLAN SYNC, OWNER LOGIN & OPERATIONAL RESTRICTION ACCEPTANCE
+
+Date: 2026-12-18
+
+### Existing QA salon and synchronization
+
+The existing disposable records were verified, not recreated:
+
+- SaaS tenant: `66f0c6f4-8ffb-4bd4-bbda-d3a2f2ce81e2`, public ID `100045`, slug `qa-api-salon-1797591884613`.
+- Custom plan: `QA_API_CUSTOM_1797591884514`, published version public ID `100024`, version ID `c7cc1b26-1348-44d8-8cd8-cb782a890fad`.
+- Subscription: `2a6be2fa-144e-4631-9e2a-d8b34daf6fcb`, status `PENDING`, snapshot modules `services, clients, appointments, reports_basic`, quotas `2 branches / 5 staff / 2 devices`.
+- Onboarding: `PROVISIONED`, completed stage 6, with `provisionedAt` recorded.
+- Outbox: `7310ee03-b2fa-45d3-b7e2-5f944bb1d06b`, `DELIVERED`, one attempt, delivered at `2026-12-18T11:04:46.536Z`.
+- Mapping: `SYNCED`, entitlement version 1. Operational tenant `8a4371d7-5819-44ea-ac7b-72f33b513730`, branch `6d80b760-1f7a-44b2-bd42-f3621795eebf`, owner `e488a505-54cb-41d9-b6cd-1fe0ece77e58`.
+- Delivery receipt: HTTP 202 from `http://127.0.0.1:5001/api/v1/integration/v1/events`, contract `2026-12-11.v1`, accepted with matching external IDs.
+
+Both QA database identities and the QA-only destination were revalidated before inspection. No development or production destination was used.
+
+### Activation and owner session
+
+The authorized SaaS owner-activation endpoint returned HTTP 200. Operational password setup returned HTTP 200; replaying the same one-time token returned HTTP 400. The actual owner then logged in through the Operational API with HTTP 200, and `/auth/me` returned HTTP 200 with tenant ID, `ADMIN` role, primary branch, and the exact entitlement snapshot. Credentials and activation tokens were not recorded.
+
+### Exact entitlement and access matrix
+
+Operational `/auth/me` reported enabled modules exactly as the SaaS subscription snapshot: `services, clients, appointments, reports_basic`; no extra modules were present.
+
+| Endpoint | Expected | Actual | Result |
+|---|---:|---:|---|
+| `/clients` | Allowed | 200 | PASS |
+| `/appointments` | Allowed | 200 | PASS |
+| `/reports` | Disabled advanced/root family | 403 | PASS |
+| `/reports/operating-profit` | Disabled | 403 | PASS |
+| `/reports/inventory` | Disabled | 403 | PASS |
+| `/reports/cash-drawer` | Disabled | 403 | PASS |
+| `/reports/attendance` | Disabled | 403 | PASS |
+| `/suppliers` | Disabled vendors | 403 | PASS |
+| `/payroll/runs` | Disabled payroll | 403 | PASS |
+| `/commission/runs` | Disabled commission | 403 | PASS |
+| `/invoices/outstanding` | Disabled Client Khata | 403 | PASS |
+| `/reports/appointments` | Route-specific report contract | 400 validation response | PARTIAL; no data leak observed, route contract needs separate valid-query assertion |
+
+Client directory access therefore worked while outstanding/Khata access was denied. Unknown/missing entitlement behavior remains covered by the existing fail-closed unit suites. Cross-tenant and independent RBAC were not executed in this focused run.
+
+### Browser and lifecycle status
+
+The QA frontends remained available on `3101` and `3102`, but the Playwright harness failed while importing the installed module (`chromium` was undefined) after the API checks. No browser PASS is claimed. Upgrade/downgrade, suspension/reactivation, stale-event rejection, quota over-limit writes, exports, and replay of the already-delivered event were not executed in this run to avoid altering the established disposable contract without a complete controlled harness.
+
+### Regression and verdict
+
+Previously recorded QA safety tests remain **8/8 PASS** and the isolated Operational CORS test **6/6 PASS**. This run added real synchronization, owner activation/login, entitlement comparison, and API restriction evidence. No application defect was confirmed or fixed.
+
+Final verdict: **PARTIAL.** The existing custom salon passed signed provisioning, DELIVERED outbox, SYNCED mapping, Operational tenant/branch/owner creation, one-time activation, owner login, exact entitlement matching, and enabled/disabled API checks. Local release acceptance remains blocked by browser harness failure, lifecycle/quota/replay/export coverage, cross-tenant/RBAC checks, and the valid-query appointment-report assertion.
+
+Date: 2026-12-18
+
+### Frontend recovery
+
+The launcher failure was isolated to PowerShell `Start-Process`/quoting behavior in this workspace, compounded by an inherited case-colliding `PATH`/`Path` environment collection. The application and Vite dependencies were healthy. The supported persistent `cmd.exe` terminal method succeeded:
+
+| Frontend | URL | Destination | Evidence | Result |
+|---|---|---|---|---|
+| SaaS QA | `http://127.0.0.1:3101` | `VITE_API_BASE_URL=http://127.0.0.1:4001` | Vite ready; HTTP 200 | PASS |
+| Operational QA | `http://127.0.0.1:3102` | `VITE_API_PROXY_TARGET=http://127.0.0.1:5001` | Vite ready; HTTP 200; `/api/v1/health` through proxy HTTP 200 | PASS |
+
+No global execution policy or security setting was changed. Both backend listeners remained available on `4001` and `5001`.
+
+### API-first custom plan evidence
+
+Using the existing ignored disposable QA admin credentials, authenticated requests to SaaS QA returned:
+
+| Step | Evidence | Result |
+|---|---|---|
+| Login | `POST /api/v1/auth/login` HTTP 200 | PASS |
+| Catalogue | `GET /api/v1/plans/features/catalog` HTTP 200, `totalFeatures=20` | PASS |
+| Create custom plan | HTTP 201; generated code `QA_API_CUSTOM_1797591884514` in first successful run | PASS |
+| Pricing | Request used integer paisa values `123456`, `1481472`, `99999`; edit used `123457` | PASS API contract |
+| Modules | `clients, services, reports_basic, appointments` | PASS |
+| Draft edit | HTTP 200; initial duplicate draft attempt safely returned 409 | PASS |
+| Publish | HTTP 201; generated public version IDs `100020` through `100024` observed across disposable runs | PASS |
+| Disposable salon onboarding | HTTP 201; tenant `66f0c6f4-8ffb-4bd4-bbda-d3a2f2ce81e2` observed | PASS |
+| Database-backed tenant terms | HTTP 200 detail showed `TRIAL`, matching plan code/version, PKR currency, monthly `123457` paisa, one branch | PASS |
+
+The API smoke runner created only new uniquely named QA records and did not modify protected users or financial records. The custom plan API flow and onboarding write are therefore real isolated QA evidence.
+
+### Remaining live acceptance
+
+The smoke window ended before a complete post-onboarding integration observation and Operational owner activation/session verification could be completed. Outbox `DELIVERED`, mapping `SYNCED`, exact Operational entitlement comparison, replay duplicate count, module 403 matrix, reports/exports, lifecycle, quotas, and Chrome interaction remain **NOT VERIFIED in this run**. The HTTP frontend checks are not browser acceptance.
+
+### Verdict
+
+**PARTIAL.** Frontend runtime recovery, QA API authentication, custom plan creation/edit/publish, pricing/module persistence contract, and disposable salon onboarding passed. Local release acceptance remains blocked until signed synchronization, Operational owner login/entitlements, feature/report restrictions, replay, lifecycle/quota checks, and real Chrome interaction are completed.
+
+Date: 2026-12-18
+
+Runtime recovery: SaaS QA backend `127.0.0.1:4001` returned HTTP 200 from `/api/v1/health/database` and reported `salonsys_platform_qa_batch2_20261214`. Operational QA backend `127.0.0.1:5001` returned HTTP 200 with `db: ok` and connected to `salon_saas_qa_batch2_20261214`. Both were started with in-memory QA overrides; secrets were not printed or committed. Frontends `3101` and isolated `3102` could not be recovered because Windows command launch failed with `The filename, directory name, or volume label syntax is incorrect`.
+
+QA-LIVE-001 safeguards passed: SaaS sender used QA mode, exact QA database, and destination `http://127.0.0.1:5001`; Operational receiver used the exact Operational QA database and the same allowed destination. SaaS integration safety/delivery tests passed **8/8**, including negative development/production boundary cases. No integration write was started after frontend recovery failed.
+
+| Acceptance area | API | Database | Browser | Result |
+|---|---|---|---|---|
+| Custom plan create/edit/publish | Prior isolated evidence | Prior QA snapshots preserved | Frontends unavailable | PARTIAL |
+| Custom assignment/provisioning | Not run | No new writes | Not run | BLOCKED |
+| Signed delivery/mapping/owner login | Not run | No new writes | Not run | BLOCKED |
+| Restrictions, Client Khata, reporting | Source/unit and prior API evidence only | No custom fixture | Not run | BLOCKED |
+| Lifecycle and quotas | Not run | No new writes | Not run | BLOCKED |
+| Browser acceptance | No UI claim | N/A | 3101/3102 unavailable | BLOCKED |
+
+Operational CORS test `backend/src/config/__tests__/securityConfig.test.js` passed independently **6/6** with explicit 30-second test and hook timeouts; assertions were unchanged. No CORS fix was required.
+
+Final verdict: **BLOCKED for requested live custom-plan E2E; PARTIAL for QA runtime recovery.** Both isolated QA backends are healthy and safety-tested, but local release acceptance still requires frontend recovery and the disposable authenticated lifecycle. 
+
+Date: 2026-12-18
+
+This focused execution continued from the December 17 audit. No development or production database write, migration, reset, financial mutation, protected Super Admin change, or fixture cleanup was performed.
+
+### Evidence matrix
+
+| Feature | API | Database | Browser | Result |
+|---|---|---|---|---|
+| Custom Plan Create/Edit/Publish | Prior isolated QA API evidence: create, paisa persistence, draft edit, publish, version immutability | Prior identity `salonsys_platform_qa_batch2_20261214`; historical versions preserved | QA frontend `:3101` unavailable during this run | PARTIAL; API PASS, browser pending |
+| Custom Salon assignment | Not executed in this run | No new salon write | Not run | BLOCKED / NOT TESTED |
+| SaaS-to-Operational synchronization | Not executed in this run | No new outbox/mapping write | Not run | BLOCKED / NOT TESTED |
+| Owner login | Not executed in this run | No new owner fixture | Not run | BLOCKED / NOT TESTED |
+| BASIC/STANDARD/PRO/CUSTOM restrictions | Prior direct API matrix PASS for BASIC/STANDARD/PRO; CUSTOM pending | Prior isolated snapshots verified | Not run | PARTIAL; CUSTOM pending |
+| Client Khata independent denial | Source/unit gate present; no-khata live tenant not created | No new tenant write | Not run | PARTIAL |
+| Reporting pages/APIs/exports | Prior API/mapping evidence; export browser flow not run | No financial data changed | Not run | PARTIAL |
+| Upgrade/Downgrade | Not executed | No subscription lifecycle write | Not run | BLOCKED / NOT TESTED |
+| Suspension/Reactivation | Not executed | No subscription lifecycle write | Not run | BLOCKED / NOT TESTED |
+| Quotas | Source checks present; live over-limit writes not executed | No quota fixture write | Not run | PARTIAL |
+| Replay/idempotency | Not executed in this run | No outbox replay write | Not run | BLOCKED / NOT TESTED |
+| Tests and builds | SaaS frontend build/lint PASS; Operational frontend build/lint PASS; Operational backend build PASS; SaaS Prisma validate PASS; Operational suite 29 executed tests passed, 1 CORS test timed out, 23 skipped | No DB write | Browser unavailable | PARTIAL |
+
+### Execution findings
+
+- QA safeguards remain present in source (`integrationSafety.ts`, `databaseTarget.ts`) and the prior audit records QA-LIVE-001 as fixed and live-verified. No new listener was started because the required QA processes were not running and starting them would require re-establishing approved disposable credentials/configuration.
+- Exact listener checks returned connection refused for `http://127.0.0.1:4001/api/v1/health/database`, `http://127.0.0.1:5001/api/v1/health`, and `http://127.0.0.1:3101`; therefore no browser PASS or live provisioning PASS is claimed.
+- Confirmed test issue: `Salon SAAS Final Software/backend/src/config/__tests__/securityConfig.test.js:86` timed out while importing the full Operational app and requesting `/api/v1/health` under the full suite. Root cause was not proven as an application defect in this timebox; no code fix was applied. Retest remains required with an isolated test process and explicit test environment.
+- SaaS backend full test command entered live-DB test files and was stopped before completion to avoid an unbounded or unauthorized database run; it is not marked PASS.
+
+### Final verdict
+
+**PARTIAL — not accepted for local release sign-off.** The previously verified plan API, entitlement enforcement, fail-closed restrictions, reporting mappings, and QA boundary safeguards remain supported by prior evidence; this execution added fresh passing build/type/schema checks. The required custom assignment/provisioning, owner login, replay, lifecycle, live quota, authenticated browser, export, and complete regression evidence remain untested or blocked by unavailable QA listeners. The QA portal is **not ready for manual end-to-end testing until ports 4001, 5001, and 3101 are brought up with exact QA configuration**. The Plan System is **not ready for local release acceptance**.
+
+---
+
+## SYSTEM SETTINGS SAVE & PERSISTENCE BUG FIX — DECEMBER 18, 2026
+
+- **Root Cause:** In `frontend/src/features/settings/SettingsCenterPage.tsx`, `isDirty` compared `draftSettings` against `currentSettings` (`state.systemSettings` from `PlatformStore`), while `settingsApi.get()`, `settingsApi.update()`, and `settingsApi.reset()` only updated `draftSettings` without updating `savedBaseline` or calling `refreshFromBackend()`. As a result, `isDirty` remained `true` after saving, keeping the Unsaved Changes banner visible.
+- **Files Modified:** `frontend/src/features/settings/SettingsCenterPage.tsx` (added `savedBaseline` and `isSaving` state, updated both `savedBaseline` and `draftSettings` on `get`/`update`/`reset`, called `refreshFromBackend?.()`, and prevented duplicate save submissions).
+- **Backend Contract:** `backend/src/modules/settings/settings.controller.ts` validates `defaultTaxRatePercent: z.number().min(0).max(100).optional()`, so `0%` is accepted by the backend.
+- **Verification:** `npm run lint` (`tsc --noEmit`) **PASS**; `npm run build` (`vite build`) **PASS** (`2.87s`). Live QA browser E2E was not run in this pass.
+
+## DECEMBER 19, 2026  INDEPENDENT ACTUAL WORKING STATUS & GAP AUDIT
+
+### 1. Actual overall status
+
+This is a fresh read-only audit of the current source and workspace. No database write, migration, reset, integration retry, deployment, or new fixture was performed.
+
+| Area | Current evidence-based status |
+|---|---|
+| SaaS frontend | IMPLEMENTED; React/Vite source, active screens, API client, type-check and Vite build PASS. Runtime/browser not verified today. |
+| SaaS backend | IMPLEMENTED; TypeScript/Express/Prisma routes and services present; type-check/build evidence PASS. |
+| SaaS frontend-backend integration | PARTIALLY VERIFIED; API wiring exists, but no current listener/browser session was available. |
+| SaaS database | DEVELOPMENT VERIFIED: `salonsys_platform_dev`, 8 migrations, Prisma status up to date. QA identity not current-runtime verified. |
+| Operational frontend | IMPLEMENTED; React/Vite module UI present; type-check and build PASS. |
+| Operational backend | IMPLEMENTED; JavaScript/Express/Prisma route surface present; syntax build PASS. `lint` is a no-op script. |
+| Operational database | DEVELOPMENT VERIFIED: `salon_saas_db`, 7 migrations, Prisma status up to date. |
+| SaaS-to-Operational integration | PARTIAL: source has signed outbox/receiver/idempotency/stale-event logic and historical QA evidence for one provisioning case; current runtime is unavailable and lifecycle/replay changes are not verified. |
+| Plan feature enforcement | PARTIAL: 20-key catalogue and Operational middleware/registry exist; custom arbitrary feature creation is not dynamic because the SaaS Prisma `FeatureKey` enum is fixed. |
+| Reporting permissions | PARTIAL: source mappings and historical direct API checks exist; current browser/export and all report combinations are not verified. |
+| Live verification | BLOCKED today: no listeners found on 3000, 3002, 3101, 3102, 4000, 4001, 5000, or 5001. |
+
+Development and QA are separate modes. Development uses UI/API ports 3000/4000 and 3002/5000 with the two development databases above. QA is expected on 3101/4001 and 3102/5001 with `salonsys_platform_qa_batch2_20261214` and `salon_saas_qa_batch2_20261214`; those identities are present in QA launcher/log artifacts and historical evidence, but were not active/currently queryable during this audit. No pending development migration was found; compatibility is verified only for the two development schemas.
+
+### 2. SaaS module matrix
+
+| Module | Frontend | Backend/API | Database | Integration | Tested today | Final status |
+|---|---|---|---|---|---|---|
+| Auth/sessions/RBAC | Present | Present | Present | N/A | Build only | IMPLEMENTED, NOT VERIFIED |
+| Dashboard/analytics | Present | Present | Present/read models | N/A | Build only | IMPLEMENTED, NOT VERIFIED |
+| Tenants/onboarding | Present | Present, provisioning/outbox | Present | Yes in source | No live call | PARTIAL |
+| Plans/versions/features | Present | Present, 20 fixed keys | Present, enum-backed | Feeds snapshot | Historical QA API only | PARTIAL |
+| Subscriptions/renewals | Present | Present | Present | Update event source | Not live today | PARTIAL |
+| Invoices/billing/payments/proofs | Present | Present | Present | N/A | Build only | IMPLEMENTED, NOT VERIFIED |
+| Client ledgers/accounts/transfers | Present | Present | Present | N/A | Build only | IMPLEMENTED, NOT VERIFIED |
+| Reports/settings/audit/users | Present | Present | Present | N/A | Settings source inspected | PARTIAL |
+| Hosting/domains/integration controls | Present | Present/guarded | Partial control-plane records | Integration controls present | Not live today | PARTIAL |
+
+Active SaaS screens are not proof of persistence: several modules use API clients plus local/store state, and the current audit could not run authenticated browser flows. No blanket mock-only classification is justified from source alone, but no module is promoted to “fully working and verified” without current runtime evidence.
+
+### 3. Operational module matrix
+
+| Module | Frontend | Backend | Entitlement/RBAC | Tested today | Final status |
+|---|---|---|---|---|---|
+| Dashboard/reporting | Present | Present | Registry + role gates | Build only | PARTIAL |
+| POS/invoices/Khata | Present | Present | POS/client_khata gates | Not live | PARTIAL |
+| Services/packages/clients | Present | Present | Registry/RBAC | Not live | IMPLEMENTED, NOT VERIFIED |
+| Appointments/bookings | Present | Present | Registry/RBAC | Not live | IMPLEMENTED, NOT VERIFIED |
+| Cash/expenses | Present | Present | Registry/RBAC | Not live | IMPLEMENTED, NOT VERIFIED |
+| Attendance/payroll/commission/tips | Present | Present | Registry/RBAC | Not live | IMPLEMENTED, NOT VERIFIED |
+| Inventory/purchases/vendors | Present | Present | Registry/RBAC | Not live | IMPLEMENTED, NOT VERIFIED |
+| Branch/staff/users/devices/settings | Present | Present | Common paths + RBAC | Not live | IMPLEMENTED, NOT VERIFIED |
+
+The 20 catalogue keys are: `pos, services, packages, clients, client_khata, appointments, bookings, cash, inventory, expenses, attendance, payroll, commission, tips, reports_basic, reports_advanced, vendors, loyalty, biometrics, branded_sms`. `loyalty` and `branded_sms` are explicitly `implemented:false` with no paths. The registry marks the others implemented, but registry membership is not equivalent to complete user-facing capability coverage.
+
+### 4. Plan builder status
+
+| Workflow | Status | Evidence/gap |
+|---|---|---|
+| Create/name/code/public ID/description | PASS in historical isolated QA API; current runtime not verified | Source/controller and generated identifiers exist |
+| Monthly/annual/setup/branch pricing | PASS API contract historically | No current UI/reload verification |
+| Module selection/quotas | PARTIAL | Fixed enum catalogue; source validation exists; live over-limit matrix not run |
+| Draft persistence/edit/duplicate rejection | PASS historically isolated API | Browser and current DB not verified |
+| Publish/effective date/version immutability/history | PASS historically isolated API | Lifecycle and future-version behavior not current-live verified |
+| Pricing snapshots/archive/subscriber protection | PARTIAL | Source exists; no current mutation/lifecycle evidence |
+| Assignment/subscription/snapshot | PARTIAL | Historical disposable case exists; no current run |
+
+The catalogue is backend-maintained in code, but not database-registered and not dynamically extensible: adding a truly new feature requires source/schema changes. Historical evidence showed one custom plan provisioning path succeeded, not that every plan change, downgrade, suspension, replay, quota, or future version works.
+
+### 5. Cross-system integration chain
+
+| Step | Status |
+|---|---|
+| Create/publish plan | Historical QA PASS; current NOT VERIFIED |
+| Onboard/assign/subscription/snapshot | Historical QA PASS for one disposable record; lifecycle PARTIAL |
+| Outbox/signing/delivery | Source implemented; historical `DELIVERED` case; current NOT VERIFIED |
+| Operational receiver/tenant/branch/owner | Historical QA PASS for one case; current NOT VERIFIED |
+| Entitlement persistence/owner activation/login | Historical QA PASS for one case; current NOT VERIFIED |
+| Module enforcement | Source fail-closed middleware and historical direct API matrix; current NOT VERIFIED |
+| Ordering/idempotency/stale event/retry/dead-letter | Source logic present; broad live behavior NOT VERIFIED |
+
+Historical disposable identifiers recorded in prior evidence include SaaS tenant `66f0c6f4-8ffb-4bd4-bbda-d3a2f2ce81e2`, subscription `2a6be2fa-144e-4631-9e2a-d8b34daf6fcb`, outbox `7310ee03-b2fa-45d3-b7e2-5f944bb1d06b`, and Operational tenant `8a4371d7-5819-44ea-ac7b-72f33b513730`. They were not mutated or re-queried in this audit.
+
+### 6. Reporting and security matrix
+
+| Report family | Required feature | Frontend/backend restriction | Live status |
+|---|---|---|---|
+| Sales/invoices/income-expense/tax/basic | `reports_basic` | Registry + role layer | Historical API PASS; current NOT VERIFIED |
+| Appointments | `appointments` | Registry + role layer | Historical route contract partial; current NOT VERIFIED |
+| Operating profit/payment accounts/staff/detailed income/COGS | `reports_advanced` | Registry + role layer | Historical API PASS; browser/export NOT VERIFIED |
+| Inventory reports | `inventory` | Registry + role layer | Historical API PASS; current NOT VERIFIED |
+| Attendance reports | `reports_advanced`/attendance contract | Registry + role layer | Not current-live verified |
+| Cash drawer | `cash` | Registry + role layer | Historical API PASS; current NOT VERIFIED |
+
+Tenant-plan authorization and user-role authorization are separate code paths. Source has direct-url/API fail-closed checks, subscription-status mutation restrictions, and unknown-feature rejection. The claim that a plan exposes too many pages is therefore not disproven by unit tests alone: sidebar rendering, direct navigation, valid report queries, exports, and a current custom-tenant session remain unverified.
+
+### 7. Confirmed bugs, risks, and blockers
+
+Confirmed from current source/evidence:
+
+- **BUG-001, P1, environment readiness:** no required development or QA listeners are running now, so manual/live verification cannot start. Evidence: read-only listener scan found none on all eight specified ports. Status: confirmed environment blocker.
+- **BUG-002, P1, dynamic feature catalogue limitation:** Operational registry contains 20 keys, but SaaS `FeatureKey` is a Prisma enum and plan catalogue is hardcoded in `plans.service.ts`; a newly defined module cannot be created dynamically without code/schema change. Status: confirmed product limitation.
+- **BUG-003, P2, lint coverage:** Operational backend `lint` prints `No linter configured`; syntax build is not lint or functional validation. Status: confirmed tooling gap.
+
+Unconfirmed risks: current settings persistence after the historical fix; development-vs-QA frontend API destination mismatch; custom plan UI reload/status display; lifecycle changes; quota enforcement under real writes; replay/dead-letter behavior; cross-tenant isolation; report exports; and whether all active pages have complete CRUD persistence. The settings source now compares against `savedBaseline`, accepts zero tax, refreshes after update/reset, and passed build/type-check, but live save/reload/relogin is NOT VERIFIED today.
+
+### 8. Release blockers and next work order
+
+**P0:** none proven from this read-only audit.
+
+**P1:** restore explicitly identified QA listeners with exact QA databases; run a disposable authenticated browser lifecycle; verify plan assignment/change/suspension/reactivation, quota boundaries, signed delivery, replay/stale-event handling, owner activation, direct URL/API restrictions, and report exports.
+
+**P2:** verify settings save/zero-value/reload in both dev and QA; reconcile feature catalogue vs actual Operational pages; establish real lint/functional coverage; inspect pending/dead-letter/relationship consistency through read-only QA queries.
+
+### 9. Final verdict
+
+Genuinely working today: source-level route registration, Prisma validation/migration compatibility for both development databases, both frontend builds/type-checks, Operational backend syntax build, and the previously evidenced isolated custom-plan provisioning path. Only coded/not currently verified: most screen-level CRUD, browser flows, report exports, current settings persistence, and all current live environments. Partially integrated: SaaS plan/subscription snapshots through signed outbox delivery and Operational entitlement enforcement, based on one historical disposable case plus source/unit evidence.
+
+Plans are not proven fully integrated with Operational Software for every lifecycle; they are integrated for a historically verified provisioning case. Plan-specific modules/reports have meaningful source enforcement and historical API evidence, but are not current-live verified. A new salon cannot be declared safely onboardable today because the required runtime is down, although one historical QA onboarding case passed. Development is not ready for manual testing; QA is not ready for manual testing. Neither application is production-ready on this evidence.
+
+## DECEMBER 19  BASIC PLAN MODULES MISSING IN OPERATIONAL SIDEBAR: ROOT CAUSE & FIX
+
+### Actual root cause
+
+Two independent facts were confirmed. The screenshot's six-module claim is not the current development contract. Read-only Prisma inspection found SaaS tenant `Lorem Text` (`testplaces`, ID `bec010df-7658-4da4-9e89-35c2d9a6b642`) on `BASIC_3`, subscription status `PENDING`, published version public ID `100007`, version 1, with immutable snapshot `pos, services, clients, client_khata`. Operational development tenant `Lorem Text` (`testplaces`, ID `868c18e2-4ce5-4436-a33c-70a86c41b895`) is `TRIALING` with the same four enabled features. `packages` and `bookings` were not entitled in either current development record. This is a development-data/environment mismatch with the screenshot, not evidence that the current salon has BASIC_3 V2.0 or six modules. No development data was changed.
+
+A genuine frontend integration defect was also confirmed in `frontend/src/components/layout/Sidebar.tsx`: the parent `salon-appointments` item uses `/operations/appointments`, so `routeFeatureKey()` maps the parent to `appointments`. The old filter removed that parent before evaluating children. Disabling `appointments` therefore also removed enabled child navigation for bookings, clients, and services/packages. Backend entitlement and route guards remained deny-by-default. Admin dashboard appointment widgets were also rendered unconditionally.
+
+### Exact fix
+
+Modified only Operational frontend files:
+
+- `frontend/src/components/layout/Sidebar.tsx`: parent navigation containers survive when they have at least one role-authorized, feature-enabled child; leaf items and children still require canonical feature and role checks.
+- `frontend/src/features/dashboard/AdminDashboard.tsx`: passes `showAppointments={hasFeature('appointments')}` and removes the appointment deep-link callback when disabled.
+- `frontend/src/features/dashboard/components/BranchOperationalSections.tsx`: hides the appointment KPI card and schedule/timeline widgets and avoids the appointments API request when `appointments` is disabled.
+
+This does not enable any feature, bypass authorization, alter `/auth/me`, mutate subscriptions, or give packages/bookings access when their actual entitlement is absent. Client Khata remains an action-level entitlement: clients can be visible with `clients`; Khata actions require `client_khata`. Bookings remain independent from appointments; if `bookings` is enabled and `appointments` is disabled, bookings can appear while appointment calendar remains restricted.
+
+### Six-module matrix for the actual current development tenant
+
+| Feature | SaaS plan entitled? | Operational entitlement | Role | Sidebar/page/API | Result |
+|---|---|---|---|---|---|
+| `pos` | Yes | Yes | ADMIN | Present / authorized | PASS |
+| `services` | Yes | Yes | ADMIN | Present route/API; parent now retained | FIXED, runtime not live |
+| `packages` | No | No | ADMIN | Page exists, correctly restricted | DENIED |
+| `clients` | Yes | Yes | ADMIN | Present route/API; parent now retained | FIXED, runtime not live |
+| `client_khata` | Yes | Yes | ADMIN | Action-level, not a standalone required sidebar page | FIXED by existing backend gates, runtime not live |
+| `bookings` | No | No | ADMIN | Page/API exist, correctly restricted | DENIED |
+
+### Verification
+
+Operational frontend `tsc --noEmit` PASS and Vite build PASS. Operational backend regression: 30 tests passed, 23 skipped, 2 files skipped. The previous malformed `--runInBand` option was not used in the successful run. A frontend test script is not defined in the Operational frontend package, so no frontend Vitest suite was run. No services were listening on 3000/3002/3101/3102/4000/4001/5000/5001 during this work; browser acceptance, live `/auth/me`, direct API 403 checks, refresh/relogin, and named QA database verification are BLOCKED. The Operational repository has no `.env.qa.local`, so QA-LIVE-001 and exact QA database/destination could not be re-established safely.
+
+### Final verdict
+
+**PARTIAL.** The user-visible sidebar root cause is fixed in source and builds cleanly. The current development salon does not actually have the screenshot's six-feature entitlement, so no safe development subscription mutation was made. Reproducing the six-module screenshot legitimately requires an authorized plan assignment/change to the intended published version plus controlled QA synchronization through the normal subscription snapshot/outbox flow; snapshots must not be edited directly. Live browser/API proof remains blocked until exact QA runtime configuration is restored.

@@ -89,8 +89,8 @@ export const subscriptionsApi = {
 
 export const settingsApi = {
   get: async () => (await api.get<{ settings: Dto }>('/api/v1/settings')).settings,
-  update: (payload: unknown) => api.put<unknown>('/api/v1/settings', payload),
-  reset: () => api.post<unknown>('/api/v1/settings/reset'),
+  update: async (payload: unknown) => (await api.put<{ settings: Dto }>('/api/v1/settings', payload)).settings,
+  reset: async () => (await api.post<{ settings: Dto }>('/api/v1/settings/reset')).settings,
 };
 
 export const developerApi = {

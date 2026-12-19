@@ -134,22 +134,22 @@ export async function listTenants(prisma: PrismaClient, query: ListTenantsQuery)
       branchesCount: t.branches.length,
       owner: t.owner
         ? {
-            id: t.owner.id,
-            name: t.owner.name,
-            email: t.owner.email,
-            phone: t.owner.phone,
-            city: t.owner.city,
-          }
+          id: t.owner.id,
+          name: t.owner.name,
+          email: t.owner.email,
+          phone: t.owner.phone,
+          city: t.owner.city,
+        }
         : null,
       onboardingStatus: t.onboardingState?.provisioningStatus ?? null,
       currentSubscription: t.subscriptions[0]
         ? {
-            id: t.subscriptions[0].id,
-            status: t.subscriptions[0].status,
-            billingCycle: t.subscriptions[0].billingCycle,
-            currentPeriodStart: utcDateToIsoDate(t.subscriptions[0].currentPeriodStart),
-            currentPeriodEnd: utcDateToIsoDate(t.subscriptions[0].currentPeriodEnd),
-          }
+          id: t.subscriptions[0].id,
+          status: t.subscriptions[0].status,
+          billingCycle: t.subscriptions[0].billingCycle,
+          currentPeriodStart: utcDateToIsoDate(t.subscriptions[0].currentPeriodStart),
+          currentPeriodEnd: utcDateToIsoDate(t.subscriptions[0].currentPeriodEnd),
+        }
         : null,
     })),
     pagination: {
@@ -190,17 +190,17 @@ export async function getTenantDetail(prisma: PrismaClient, tenantId: string) {
     tenant: serializeTenantSummary(tenant),
     owner: tenant.owner
       ? {
-          id: tenant.owner.id,
-          tenantId: tenant.owner.tenantId,
-          name: tenant.owner.name,
-          email: tenant.owner.email,
-          phone: tenant.owner.phone,
-          city: tenant.owner.city,
-          proposedUsername: tenant.owner.proposedUsername,
-          cnicMasked: tenant.owner.cnicMasked,
-          createdAt: tenant.owner.createdAt.toISOString(),
-          updatedAt: tenant.owner.updatedAt.toISOString(),
-        }
+        id: tenant.owner.id,
+        tenantId: tenant.owner.tenantId,
+        name: tenant.owner.name,
+        email: tenant.owner.email,
+        phone: tenant.owner.phone,
+        city: tenant.owner.city,
+        proposedUsername: tenant.owner.proposedUsername,
+        cnicMasked: tenant.owner.cnicMasked,
+        createdAt: tenant.owner.createdAt.toISOString(),
+        updatedAt: tenant.owner.updatedAt.toISOString(),
+      }
       : null,
     branches: tenant.branches.map((b) => ({
       ...b,
@@ -209,22 +209,22 @@ export async function getTenantDetail(prisma: PrismaClient, tenantId: string) {
     })),
     onboardingState: tenant.onboardingState
       ? {
-          id: tenant.onboardingState.id,
-          provisioningStatus: tenant.onboardingState.provisioningStatus,
-          currentStage: tenant.onboardingState.currentStage,
-          completedStep: tenant.onboardingState.completedStep,
-          onboardedAt: tenant.onboardingState.onboardedAt.toISOString(),
-          provisionedAt: tenant.onboardingState.provisionedAt?.toISOString() ?? null,
-          failureReason: tenant.onboardingState.failureReason,
-        }
+        id: tenant.onboardingState.id,
+        provisioningStatus: tenant.onboardingState.provisioningStatus,
+        currentStage: tenant.onboardingState.currentStage,
+        completedStep: tenant.onboardingState.completedStep,
+        onboardedAt: tenant.onboardingState.onboardedAt.toISOString(),
+        provisionedAt: tenant.onboardingState.provisionedAt?.toISOString() ?? null,
+        failureReason: tenant.onboardingState.failureReason,
+      }
       : null,
     externalAppMapping: tenant.externalAppMapping
       ? {
-          ...tenant.externalAppMapping,
-          lastSyncedAt: tenant.externalAppMapping.lastSyncedAt?.toISOString() ?? null,
-          createdAt: tenant.externalAppMapping.createdAt.toISOString(),
-          updatedAt: tenant.externalAppMapping.updatedAt.toISOString(),
-        }
+        ...tenant.externalAppMapping,
+        lastSyncedAt: tenant.externalAppMapping.lastSyncedAt?.toISOString() ?? null,
+        createdAt: tenant.externalAppMapping.createdAt.toISOString(),
+        updatedAt: tenant.externalAppMapping.updatedAt.toISOString(),
+      }
       : null,
     domains: tenant.domains.map((d) => ({
       id: d.id,
@@ -252,20 +252,20 @@ export async function getTenantDetail(prisma: PrismaClient, tenantId: string) {
       version: s.version,
       contractSnapshot: s.contractSnapshot
         ? {
-            planCode: s.contractSnapshot.planCode,
-            planVersionId: s.contractSnapshot.planVersionId,
-            allowedModules: s.contractSnapshot.allowedModules,
-            maxBranches: s.contractSnapshot.maxBranches,
-            maxStaff: s.contractSnapshot.maxStaff,
-            maxDevices: s.contractSnapshot.maxDevices,
-            agreedMonthlyPricePaisa: serializePaisaDTO(s.contractSnapshot.agreedMonthlyPricePaisa),
-            agreedAnnualPricePaisa: serializePaisaDTO(s.contractSnapshot.agreedAnnualPricePaisa),
-            agreedSetupFeePaisa: serializePaisaDTO(s.contractSnapshot.agreedSetupFeePaisa),
-            extraBranchMonthlyPricePaisa: serializePaisaDTO(
-              s.contractSnapshot.extraBranchMonthlyPricePaisa
-            ),
-            setupFeeWaived: s.contractSnapshot.setupFeeWaived,
-          }
+          planCode: s.contractSnapshot.planCode,
+          planVersionId: s.contractSnapshot.planVersionId,
+          allowedModules: s.contractSnapshot.allowedModules,
+          maxBranches: s.contractSnapshot.maxBranches,
+          maxStaff: s.contractSnapshot.maxStaff,
+          maxDevices: s.contractSnapshot.maxDevices,
+          agreedMonthlyPricePaisa: serializePaisaDTO(s.contractSnapshot.agreedMonthlyPricePaisa),
+          agreedAnnualPricePaisa: serializePaisaDTO(s.contractSnapshot.agreedAnnualPricePaisa),
+          agreedSetupFeePaisa: serializePaisaDTO(s.contractSnapshot.agreedSetupFeePaisa),
+          extraBranchMonthlyPricePaisa: serializePaisaDTO(
+            s.contractSnapshot.extraBranchMonthlyPricePaisa
+          ),
+          setupFeeWaived: s.contractSnapshot.setupFeeWaived,
+        }
         : null,
     })),
   };
@@ -384,10 +384,10 @@ export async function updateTenantProfile(
         ...(updates.setupFulfilled !== undefined ? { setupFulfilled: updates.setupFulfilled } : {}),
         ...(updates.setupFulfilledAt !== undefined
           ? {
-              setupFulfilledAt: updates.setupFulfilledAt
-                ? isoDateToUtcDate(updates.setupFulfilledAt)
-                : null,
-            }
+            setupFulfilledAt: updates.setupFulfilledAt
+              ? isoDateToUtcDate(updates.setupFulfilledAt)
+              : null,
+          }
           : {}),
         version: { increment: 1 },
       },
