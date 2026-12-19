@@ -121,7 +121,9 @@ export async function deliverOutboxEvent(
       where: { id: event.id },
       data: { status: 'DELIVERED', deliveredAt, nextRetryAt: null, lastError: null },
     });
-    if (accepted.externalTenantId) {
+    // SYNCED is a verified complete acknowledgement, not merely evidence that
+    // the receiver created a tenant. Activation requires all external IDs.
+    if (accepted.externalTenantId && accepted.externalDefaultBranchId && accepted.externalOwnerUserId) {
       await tx.externalAppTenantMapping.updateMany({
         where: { tenantId: event.aggregateId },
         data: {
@@ -133,6 +135,11 @@ export async function deliverOutboxEvent(
           lastSyncError: null,
           ...(accepted.syncVersion ? { entitlementVersion: accepted.syncVersion } : {}),
         },
+      });
+    } else if (event.eventType === 'tenant.provisioned') {
+      await tx.externalAppTenantMapping.updateMany({
+        where: { tenantId: event.aggregateId },
+        data: { syncStatus: 'FAILED', lastSyncError: 'Receiver acknowledgement did not include tenant, branch, and owner IDs.' },
       });
     }
     // Only an accepted tenant.provisioned acknowledgement completes onboarding.
@@ -151,6 +158,17 @@ export async function deliverOutboxEvent(
 /** Claims due work with an atomic status transition, making parallel workers safe. */
 export async function processOutboxBatch(prisma: PrismaClient, limit = 25, fetchImpl: typeof fetch = fetch) {
   const now = new Date();
+  // A crashed worker can leave a claim in PROCESSING forever. Requeue only
+  // stale claims; active workers use short delivery timeouts and are not
+  // disturbed by this recovery window.
+  await prisma.transactionalOutboxEvent.updateMany({
+    where: {
+      targetSystem: 'SALON_OPERATIONS_APP',
+      status: 'PROCESSING',
+      updatedAt: { lt: new Date(now.getTime() - 2 * 60_000) },
+    },
+    data: { status: 'FAILED', nextRetryAt: now, lastError: 'Recovered stale PROCESSING claim after worker restart.' },
+  });
   const due = await prisma.transactionalOutboxEvent.findMany({
     where: { targetSystem: 'SALON_OPERATIONS_APP', status: { in: ['PENDING', 'FAILED'] }, OR: [{ nextRetryAt: null }, { nextRetryAt: { lte: now } }] },
     orderBy: { createdAt: 'asc' },

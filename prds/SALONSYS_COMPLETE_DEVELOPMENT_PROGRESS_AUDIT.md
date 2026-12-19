@@ -2937,3 +2937,66 @@ Operational frontend `tsc --noEmit` PASS and Vite build PASS. Operational backen
 ### Final verdict
 
 **PARTIAL.** The user-visible sidebar root cause is fixed in source and builds cleanly. The current development salon does not actually have the screenshot's six-feature entitlement, so no safe development subscription mutation was made. Reproducing the six-module screenshot legitimately requires an authorized plan assignment/change to the intended published version plus controlled QA synchronization through the normal subscription snapshot/outbox flow; snapshots must not be edited directly. Live browser/API proof remains blocked until exact QA runtime configuration is restored.
+
+## P0  PERMANENT OPERATIONAL_NOT_SYNCED ROOT CAUSE & RECOVERY FIX
+
+### Confirmed root cause
+
+`OPERATIONAL_NOT_SYNCED` is thrown by `backend/src/modules/integration/outbox.service.ts` when the external mapping is absent, not `SYNCED`, or lacks external tenant/owner IDs. The confirmed permanent defect was in `backend/src/modules/tenants/onboarding.service.ts`: manual retry created a new `tenant.provisioning_retry` event. Operational `integration.service.js` treats every event other than canonical `tenant.provisioned` as a lifecycle update, so retry could not provision a missing tenant and could return `Tenant mapping not found` instead of replaying the original safe operation. A second defect allowed SaaS to mark a mapping `SYNCED` when only `externalTenantId` was returned.
+
+### Exact changes
+
+- `backend/src/modules/tenants/onboarding.service.ts`: retry now locates and requeues the original canonical `tenant.provisioned` event. It does not create a second provisioning event or duplicate tenant, branch, owner, subscription, or invoice. If the canonical event is missing, it returns `PROVISIONING_EVENT_MISSING` and requires manual identity resolution.
+- `backend/src/modules/integration/delivery.service.ts`: `SYNCED` now requires verified external tenant, default branch, and owner IDs. An incomplete provisioning acknowledgment records `FAILED` with a meaningful error instead of enabling activation.
+- `backend/src/modules/integration/delivery.service.ts`: worker startup recovery requeues stale `PROCESSING` claims older than two minutes as bounded retryable failures. Existing exponential backoff, max-attempts, delivery logs, HMAC/bearer checks, destination/database guards, and idempotency key `salonsys-outbox:<eventId>` remain in place.
+
+Receiver-side idempotency already returns the stored response for a previously accepted event ID, so replaying the same canonical event recovers a receiver-commit/SaaS-ack failure using the original external IDs. Owner-email conflicts remain 409 failures and are not adopted or overwritten. The receiver transaction atomically creates/finds tenant, branch, owner, entitlement, and receipt.
+
+### Before/after behavior
+
+Before: a failed onboarding could remain pending; retry emitted a lifecycle-shaped event that could not recreate or recover provisioning; partial acknowledgment could falsely become `SYNCED`.
+
+After: retry reuses the canonical provisioning event; receiver replay is idempotent; stale worker claims recover automatically; mapping becomes `SYNCED` only after all three external IDs are acknowledged; incomplete/conflicting identity remains visibly failed and requires authorized resolution.
+
+### Text Examp development status
+
+Read-only inspection of the actual current development records found SaaS tenant `bec010df-7658-4da4-9e89-35c2d9a6b642`, subscription `acb985e0-2207-45ce-8a08-0de503dba396`, plan `BASIC_3`, snapshot `pos, services, clients, client_khata`, and status `PENDING`. Its outbox event `9b54112b-dd80-4c88-a4bf-c01d4136aefc` is `DELIVERED` with one attempt. Mapping `5abd9b00-44f6-4f61-a77b-feacc64fe342` is `SYNCED` with actual Operational tenant `868c18e2-4ce5-4436-a33c-70a86c41b895`, branch `7f7bcf73-abaa-4c19-acbe-f077bbb40bb8`, and owner `33916e18-4f33-446d-bf7c-cf0523079f8f`. Onboarding is `PROVISIONED`. Therefore `Text Examp` is not currently in `OPERATIONAL_NOT_SYNCED`; the earlier error represented an earlier incomplete state and is now recoverable through the corrected canonical retry path. No development record was written by this task.
+
+### Test evidence and remaining blockers
+
+SaaS integration delivery/safety tests: 8/8 PASS. SaaS backend TypeScript lint/build: PASS. Operational backend syntax build: PASS; its lint script remains a no-op. The requested real QA workflow was not run: no QA listeners were active, and the Operational repository lacks `.env.qa.local`, so the exact QA databases, QA-LIVE-001 destination guard, owner activation/login, transient-failure retry, receiver-commit recovery, replay, collision, and worker-restart scenarios could not be safely executed. Final status is **PARTIAL**, not complete, until those isolated QA acceptance criteria are run against `salonsys_platform_qa_batch2_20261214` and `salon_saas_qa_batch2_20261214` with ports 4001/5001.
+
+## DECEMBER 19  IMTIAZONE NEW SALON MISSING MODULES: VERIFIED ROOT CAUSE & FINAL FIX
+
+### Actual Imtiazone identity and contract
+
+The verified SaaS tenant is `Imtiaz Salon` (branch display name `Imtiazone`), SaaS tenant ID `9021cbdf-8965-401f-be41-b5f8bf481708`, slug `imtiaz`. It is assigned `BASIC_3`, published version ID `7361ec38-55aa-457f-aa60-2d5b225b7a3c`, subscription `ACTIVE`, and immutable snapshot `pos, services, clients, client_khata`. It is not a six-module package: `packages`, `appointments`, and `bookings` are absent from the actual snapshot.
+
+Operational tenant ID is `c4912fdc-d3fd-4c01-840b-bac668ad2c97`, platformTenantId matches the SaaS tenant, and the active branch is `8f7d98c4-acb3-4f37-a9df-9eee60423afb` (`Imtiazone`). The owner is `Lorem Demo`, user ID `d8685461-0d4c-4730-986f-6ccc1876285a`, role `ADMIN`, active. Operational TenantEntitlement matches the SaaS snapshot exactly: `pos, services, clients, client_khata`, status `ACTIVE`, sync version 2. SaaS mapping is `SYNCED`; onboarding is `PROVISIONED`; the real external IDs are populated. No development data was changed.
+
+### Verified root cause and fix
+
+The source defect was parent-feature filtering in `frontend/src/components/layout/Sidebar.tsx`: the `Salon & Appointments` parent href mapped to `appointments`, and filtering the disabled parent removed enabled child items. The fix retains a parent when it has at least one role-authorized, feature-enabled child; leaf items and children still use canonical feature and role checks. `AdminDashboard.tsx` and `BranchOperationalSections.tsx` additionally gate appointment widgets, appointment API loading, and appointment deep links on `hasFeature('appointments')`.
+
+For this actual Imtiazone contract, Services and Clients should be visible to the ADMIN owner; Client Khata remains action-level inside client/POS flows. Packages, Appointments, Bookings, Cash, Expenses, Attendance, Payroll, Commission, Tips, Basic Reports, Advanced Reports, Inventory, Vendors, Biometrics, Loyalty, and Branded SMS must not be claimed entitled merely because their pages exist. Operational route and backend authorization remain fail-closed.
+
+### Acceptance matrix
+
+| Module | SaaS | Operational | Owner RBAC | Result |
+|---|---|---|---|---|
+| POS | Yes | Yes | ADMIN | Allowed |
+| Services | Yes | Yes | ADMIN | Allowed; parent-child fix applies |
+| Packages | No | No | ADMIN | Restricted |
+| Clients | Yes | Yes | ADMIN | Allowed; parent-child fix applies |
+| Client Khata | Yes | Yes | ADMIN | Action-level allowed |
+| Appointments | No | No | ADMIN | Restricted; widgets/API/deep links gated |
+| Bookings | No | No | ADMIN | Restricted |
+| Cash, Expenses, Attendance, Payroll, Commission, Tips | No | No | ADMIN | Restricted |
+| Basic/Advanced Reports, Inventory, Vendors, Biometrics | No | No | ADMIN | Restricted |
+| Loyalty, Branded SMS | No/unsupported | No | ADMIN | Fail-closed |
+
+### Evidence and remaining blocker
+
+Operational frontend TypeScript check and production build passed after the fix. No development services are listening on 3000, 3002, 4000, or 5000, so current Chrome/API `/auth/me`, refresh/relogin, page-open, direct-denial, and tenant-isolation acceptance for Imtiazone are **BLOCKED**, not PASS. The current database evidence does not support the claim that Imtiazone should see Packages or Bookings. If those modules are intended, the authorized action is a normal plan assignment/change to a published version containing them, followed by normal subscription snapshot and signed integration synchronization; no snapshot or entitlement was manually edited.
+
+Final status: **PARTIAL**. The actual Imtiazone contract is synchronized; the parent-child sidebar defect and appointment dashboard leakage are fixed in source. Live browser verification of the actual Imtiazone session remains outstanding because the development runtime is not running.

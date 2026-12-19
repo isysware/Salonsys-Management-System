@@ -536,9 +536,6 @@ export async function retryOnboardingProvisioning(
     },
   ];
 
-  const sub = row.tenant.subscriptions[0];
-  const snapshot = sub?.contractSnapshot;
-
   const result = await prisma.$transaction(async (tx) => {
     const updated = await tx.tenantOnboardingState.update({
       where: { id: row.id },
@@ -549,19 +546,21 @@ export async function retryOnboardingProvisioning(
       },
     });
 
-    // Safe retry: re-enqueue outbox event without creating duplicate Tenant, Owner, Subscription, or Mapping!
-    const outboxEvent = await enqueueOutboxEvent(tx, {
-      aggregateType: 'Tenant',
-      aggregateId: row.tenant!.id,
-      eventType: 'tenant.provisioning_retry',
-      correlationId: actor.correlationId,
-      payload: {
-        platformTenantId: row.tenant!.id,
-        slug: row.tenant!.slug,
-        subscriptionStatus: sub?.status ?? null,
-        allowedModules: snapshot?.allowedModules ?? [],
-        retryReason: note?.trim() || 'Operator triggered onboarding retry',
-      },
+    // Retry the original canonical provisioning event. A separate lifecycle
+    // event cannot create a missing Operational tenant and would turn a safe
+    // recovery into a 404. Reusing the canonical payload and event semantics
+    // preserves receiver idempotency and recovers receiver-commit/SaaS-ack
+    // failures without creating duplicate tenants or owners.
+    const original = await tx.transactionalOutboxEvent.findFirst({
+      where: { aggregateType: 'Tenant', aggregateId: row.tenant!.id, eventType: 'tenant.provisioned' },
+      orderBy: { createdAt: 'asc' },
+    });
+    if (!original) {
+      throw new ConflictError('The canonical provisioning event is missing; manual identity resolution is required.', undefined, 'PROVISIONING_EVENT_MISSING');
+    }
+    const outboxEvent = await tx.transactionalOutboxEvent.update({
+      where: { id: original.id },
+      data: { status: 'PENDING', nextRetryAt: null, lastError: null },
     });
 
     await recordAuditEvent(tx, {
