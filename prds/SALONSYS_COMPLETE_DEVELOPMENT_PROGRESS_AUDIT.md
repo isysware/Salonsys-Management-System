@@ -3713,3 +3713,107 @@ Classification: confirmed `D` (incorrect entitlementMode), `A` (legacy-only Plan
 - **File Modified:** `E:\Salon SAAS Final Software\frontend\src\components\layout\Sidebar.tsx`
 - **Behavior:** Clicking a subscription-locked sidebar item now prevents navigation, stays on the current screen, and displays a deduplicated `warning` toast (`Feature Locked` — `"This feature is not included in your current plan. Contact your administrator to upgrade."`, 3500ms) via `useToast()` from `ToastContext.tsx`. Direct URL navigation to locked routes continues to render `LockedFeaturePage`.
 - **Verification:** `npx tsc --noEmit` **PASS**, `vite build` **PASS** (`7.85s`).
+
+---
+
+## BASIC_3 FUNCTIONAL QA TARGETED FIX (DECEMBER 26, 2026)
+
+- **Authoritative contract finding:** BASIC_3 `LEGACY_MODULES` expands `reports_basic` to `report.sales_invoices`, `report.receivables`, `report.income_expense`, and `report.tax`. Therefore Tax Management and Receivables are entitled; the earlier “Tax locked” observation was a stale QA expectation, not an entitlement defect. Services and Client Directory are entitled; Packages and Client Khata remain denied.
+- **BASIC-QA-001 root cause:** `ServicesPackagesPage` unconditionally requested `/tax-rules` while loading the Services catalogue. BASIC_3 does not include `page.admin.tax_settings`, so this was an unnecessary protected request producing a 403 even though Services itself was entitled. Fixed by gating the request with the canonical `page.admin.tax_settings` resolver.
+- **BASIC-QA-002 root cause:** `getClientDetails` used one `Promise.all` for client profile, invoices, appointments, and bookings. Optional appointments/bookings are not included in BASIC_3; their 403 rejected the whole request and surfaced the generic “not included in salon plan” error for an otherwise entitled Client History & Invoices action. Fixed by passing canonical feature decisions from `ClientDetailsModal` and not initiating appointments/bookings requests when locked. Client and invoice history remain protected by their own backend authorization.
+- **BASIC-QA-003 assessment:** The authoritative mapping entitles `/reports/unpaid-invoices` as `report.receivables`; no entitlement broadening was made. The route/backend contract remains protected and must be verified against the running API separately.
+- **Files modified:** `Salon SAAS Final Software/frontend/src/features/catalogue/ServicesPackagesPage.tsx`; `Salon SAAS Final Software/frontend/src/features/clients/components/ClientDetailsModal.tsx`; `Salon SAAS Final Software/frontend/src/services/http/httpSalonService.ts`; `Salon SAAS Final Software/frontend/src/services/salonService.ts`.
+- **Before/after:** Services load: unconditional locked `/tax-rules` request -> no request for BASIC_3. Client history: optional 403 aborted the complete details load -> only entitled profile/invoice requests are made and optional locked modules are omitted.
+- **Quality:** Operational frontend TypeScript `npm.cmd run lint` **PASS**. Operational frontend production build `npm.cmd run build` **PASS**. Frontend test command **BLOCKED** by Windows Node 24.19.0 `uv_os_get_passwd` `ENOMEM` before tests initialized. No browser verification was run per the local-only instruction; authenticated browser regression is **UNTESTED**, so this entry does not claim full BASIC_3 QA completion.
+- **Regression status:** BASIC_3 entitlement contract **PASS by static authoritative mapping**; Services request gating **PASS by code/build**; Client History optional-request gating **PASS by code/build**; Tax discrepancy **RESOLVED as stale expectation**; live BASIC_3, custom PAGE_LEVEL, CRUD, RBAC, cross-tenant isolation, network 403 capture, and direct-route browser checks **UNTESTED**.
+
+---
+
+## TARGETED ENTITLEMENT & ATTENDANCE BUG FIXES (DECEMBER 26, 2026)
+
+- **ATT-QA-001 root cause:** `StaffAttendancePage` correctly needs attendance policy defaults/thresholds to build roster rows, but backend entitlement checked `/attendance-policy` as a separate settings route. For PAGE_LEVEL tenants selecting `page.attendance.punches`, the GET was rejected before the existing admin/branch checks. The minimal fix maps only GET `/attendance-policy` entitlement evaluation to `/operations/attendance`; PUT remains on its normal settings route, subscription mutation check, admin RBAC, and branch scoping.
+- **BASIC_3 Receivables root cause:** `/accounts/receivables` was absent from the frontend canonical route aliases and role normalization, while `/reports/unpaid-invoices` correctly maps to `report.receivables`. This caused frontend `canAccessRoute` to return RBAC denied before entitlement evaluation. Added the alias only; no role permissions were broadened.
+- **BASIC_3 Tax Management:** No code fix was necessary. The authoritative legacy expansion and frontend/backend canonical mappings already resolve `/reports/tax` to `report.tax` through `reports_basic`. The prior locked observation is inconsistent with the current resolver contract and needs live-session verification, not a plan or authorization bypass.
+- **Files modified:** `Salon SAAS Final Software/backend/src/middleware/authenticate.js`; `Salon SAAS Final Software/frontend/src/lib/tenant.ts`; `Salon SAAS Final Software/frontend/src/lib/permissions.ts`; `Salon SAAS Final Software/frontend/src/app/AppRouter.tsx`.
+- **Code verification:** Backend entitlement tests `pageEntitlement.test.js` and `entitlement.test.js`: **12/12 PASS**. Operational frontend TypeScript: **PASS**. Operational frontend production build: **PASS**.
+- **Before/after:** Attendance PAGE_LEVEL GET policy: entitlement 403 -> attendance-page entitlement evaluation while preserving RBAC/branch controls. `/accounts/receivables`: Access Restricted -> resolves to the existing Receivables page and `report.receivables` decision. Tax: unchanged authoritative mapping; no forced unlock.
+- **Live browser verification:** **UNTESTED** in this local-only run. BASIC_3 live session payload, PAGE_LEVEL attendance request, Tax Management rendering, cross-tenant isolation, locked URL protection, and network 403 capture remain blockers to a LIVE VERIFIED claim.
+
+---
+
+## BASIC_3 RECEIVABLES & TAX TARGETED FIX (DECEMBER 26, 2026)
+
+- **Receivables root cause:** `UnpaidInvoicesPage.loadData()` used `Promise.all` for entitled unpaid invoices and optional payment-account options. BASIC_3 correctly denies the payment-account module, so `/payment-accounts/options` rejected the whole load and displayed “Action Required” despite invoices being readable.
+- **Receivables fix:** Payment accounts are now requested only when `page.cash.payment_accounts` is entitled, and any optional options failure falls back to an empty account list. Invoice viewing, filters, totals, tenant scoping, and backend payment-action authorization remain unchanged. No payment-account permissions were broadened.
+- **Tax investigation:** The current source chain is internally consistent: `reports_basic` is in the operational feature registry, `PAGE_TO_LEGACY_MODULE['report.tax'] = 'reports_basic'`, `/reports/tax` and `/reports/tax-management` resolve to `report.tax`, and backend canonical route resolution maps `/reports/tax` to `report.tax`. Added the missing `/reports/tax-management` frontend alias and regression assertions; no plan or tenant data was changed. The supplied live lock cannot be reproduced from source without the authenticated runtime session payload, so it remains a live-session/cache blocker rather than evidence for an entitlement rewrite.
+- **Files modified:** `Salon SAAS Final Software/frontend/src/features/invoices/UnpaidInvoicesPage.tsx`; `Salon SAAS Final Software/frontend/src/lib/tenant.ts`; `Salon SAAS Final Software/frontend/src/__tests__/entitlementLocking.test.ts`.
+- **Verification:** Backend entitlement tests: **12/12 PASS**. Frontend TypeScript: **PASS**. Frontend production build: **PASS**. Live browser retest: **LIVE BROWSER UNTESTED**.
+- **Safeguards:** No database, plan, subscription, tenant, financial data, RBAC, backend authorization, or cross-tenant logic changed. Existing PAGE_LEVEL exact-key behavior, attendance fix, locked route protection, and sidebar toast were preserved.
+
+---
+
+## BATCH 1 POS & INVOICE ACCESS TARGETED FIX (DECEMBER 26, 2026)
+
+- **B1-QA-003 root cause:** `/accounts/invoices` was not present in the frontend canonical route aliases or role-normalization table. The existing Sales Invoices route is `/reports/sales-invoices`; therefore the requested alias failed `canAccessRoute` with Access Restricted before entitlement evaluation. Added the alias to the existing route, permission normalization, and AppRouter rendering path. No roles were broadened.
+- **B1-QA-002 POS investigation:** The reported message `Record unavailable in this salon workspace.` originates from `backend/src/lib/tenantPrisma.js` reference ownership validation, not entitlement or RBAC. Checkout validates branch, client, service/package, staff, tax-rule, payment-account and related scalar references against the authenticated tenant. Source inspection cannot identify which submitted QA ID was foreign/stale without the actual authenticated checkout payload and live response trace. No bypass or speculative backend change was made; tenant isolation remains intact.
+- **Files modified:** `Salon SAAS Final Software/frontend/src/lib/tenant.ts`; `Salon SAAS Final Software/frontend/src/lib/permissions.ts`; `Salon SAAS Final Software/frontend/src/app/AppRouter.tsx`; `Salon SAAS Final Software/frontend/src/__tests__/entitlementLocking.test.ts`.
+- **Verification:** Backend entitlement tests: **12/12 PASS**. Frontend TypeScript: **PASS**. Frontend production build: **PASS**. Browser checkout and authenticated invoice-route retest: **LIVE BROWSER UNTESTED**.
+- **Remaining blocker:** POS checkout requires a safe authenticated retest with the exact request payload/response to distinguish an invalid QA record reference from a frontend payload mismatch. No financial transaction was created during diagnosis.
+
+---
+
+## BATCH 2 CRITICAL FINANCIAL BUG FIXES (DECEMBER 26, 2026)
+
+- **B2-QA-001 POS package checkout:** Source tracing confirms the reported 403 is emitted by tenant-owned scalar-reference validation in `backend/src/lib/tenantPrisma.js`, not by entitlement or role middleware. Package checkout validates package, component service, staff, branch, tax-rule, client, and payment references. No source-only evidence identifies a legitimate code mismatch versus a stale/foreign QA record ID, so no checkout bypass or financial posting change was made. Existing tenant isolation and `INVALID_REFERENCE` protection remain intact. **Live payload retest required.**
+- **B2-QA-002 custody statement:** Root cause was a PAGE_LEVEL API mapping gap: `/custody/statement` was required by Balance Sheet/Settlement but absent from canonical API mappings. Added narrow middleware handling allowing the read only when the session has `page.cash.balance_sheet` or `page.cash.settlement`; existing role authorization, user-specific custody calculation, branch scoping, and settlement approval rules remain unchanged.
+- **B2-QA-003 expense categories:** Root cause was a PAGE_LEVEL API mapping gap: `/expense-categories` was required by the entitled Expense page but only `/expenses` was mapped. Added `/expense-categories → page.expenses.manage`; POST/PUT/toggle routes retain existing admin RBAC and mutation authorization.
+- **Files modified:** `Salon SAAS Final Software/backend/src/lib/entitlement.js`; `Salon SAAS Final Software/backend/src/middleware/authenticate.js`; `Salon SAAS Final Software/backend/src/lib/pageEntitlement.test.js`.
+- **Verification:** Backend entitlement tests **13/13 PASS**; frontend TypeScript **PASS**; frontend production build **PASS**. No database, migration, tenant, plan, subscription, or financial-record changes. Browser verification **LIVE BROWSER UNTESTED**. POS package checkout, custody amount attribution for INV-0001, and expense creation remain to be confirmed with authenticated browser evidence.
+
+---
+
+## BATCH 2 FINAL BLOCKER CHECK (DECEMBER 26, 2026)
+
+- **Expense categories:** The source fix is present: backend `pageKeyForPath('/expense-categories')` resolves to `page.expenses.manage`; mutation routes remain under existing admin RBAC. The live 403 therefore indicates the running backend had not loaded the updated source or was using a different process/build. Port 5000 had no listening backend process during this check, so restart/live API verification is required. No duplicate alias or authorization bypass was added.
+- **Package checkout:** Static tracing confirms `INVALID_REFERENCE` is raised by tenant-owned scalar reference validation, not entitlement. Package checkout validates the package `itemId`, each component `serviceId`, assigned `staffId`, branch, client, tax rule and payment references. The exact browser payload/reference is unavailable and no backend process is running, so no speculative correction was made. Tenant isolation remains protected.
+- **Verification:** Existing targeted backend entitlement suite remains **13/13 PASS**; prior frontend TypeScript/build checks remain **PASS**. Running backend: **NOT RUNNING on port 5000**. Browser: **LIVE BROWSER UNTESTED**. No database or financial records were changed.
+
+---
+
+## URGENT EXPENSE CATEGORIES 403 FIX (DECEMBER 26, 2026)
+
+- **Exact root cause:** The auth middleware constructs mounted route paths with a trailing slash (`/expense-categories/`). The special PAGE_LEVEL mapping matched only `/expense-categories`, so `pageKeyForPath()` returned no canonical key and `assertRouteEntitled()` returned `MODULE_NOT_ENTITLED` even though `page.expenses.manage` was selected.
+- **Fix:** Normalize trailing slashes in the shared backend entitlement path normalizer before canonical route matching. This preserves PAGE_LEVEL exact-key enforcement and LEGACY_MODULES expansion; it does not alter role checks or mutation authorization.
+- **Regression coverage:** Added `/api/v1/expense-categories/` canonical mapping assertion. Backend entitlement tests: **13/13 PASS**.
+- **Backend status:** Restarted with the existing `npm.cmd run dev` command; server reported `SalonOS API running on http://localhost:5000/api/v1` using the patched source.
+- **Frontend checks:** TypeScript **PASS**; production build **PASS**.
+- **Live authenticated API/browser:** **UNTESTED** in this run because no authenticated browser session/credentials were supplied. The unauthenticated endpoint cannot verify tenant entitlement and no credentials were fabricated. No database, plan, subscription, tenant, or financial records changed.
+
+
+---
+
+## Local Development Tenant Cleanup (2026-12-26)
+
+- **Backups Created & Verified:**
+  - `salonsys_platform_dev_pre_cleanup.dump` (`256791` bytes)
+  - `salon_saas_db_pre_cleanup.dump` (`422774` bytes)
+- **Target Tenants Deleted:**
+  - `QA Advanced Functional Salon` (`d9189a58-87fa-40e0-b021-0a19e1c99080`, linked Operational ID `1c849074-0662-46b7-b217-0b2ef7476865`)
+  - `Ali Salon` (`55c02b1d-1eee-4e5c-be58-d2f84d732500`, linked Operational ID `06423df1-8b89-456c-bd13-47adad87ba80`)
+- **Verification:**
+  - SaaS `POST /api/v1/auth/login` (`huzaifa@gmail.com`): `200 OK`
+  - SaaS `GET /api/v1/tenants`: `200 OK` (both target tenant UUIDs absent; 2 other tenants `Shazia` and `Huzaifa` present)
+  - SaaS `GET /api/v1/plans`: `200 OK` (plans intact)
+- Operational `salon_saas_db`: both linked Operational tenants and their tenant-owned child records (`bookingHistory`, `booking`, `invoiceLine`, `invoice`, `cashDrawer`, `drawerMovement`, `inventoryBatch`, `inventoryItem`, `supplierLedger`, `supplier`, `purchase`, `invoicePayment`, `attendanceRecord`, `bookingPayment`, `bookingItem`, etc.) deleted.
+
+---
+
+## SHAZIA GOLD FOUR LOCKED PAGES FIX (DECEMBER 26, 2026)
+
+- **Confirmed root cause:** Operational frontend legacy compatibility was incomplete. `isTenantFeatureEnabled()` fails closed for canonical page keys in `LEGACY_MODULES` unless each key has an explicit legacy-module mapping. The resolver had no mappings for `page.admin.tax_settings`, `page.attendance.settings`, or `page.biometrics.devices`; the explicit route map also omitted all four affected admin routes. Thus legacy-derived Gold access could appear locked before role authorization was evaluated.
+- **Minimal fix:** Added only the missing route-to-canonical mappings and legacy compatibility mappings: payment accounts → `cash`, tax settings → `cash`, attendance settings → `attendance`, and devices/device-settings → `biometrics`. PAGE_LEVEL remains exact-key-only; no plan, subscription, tenant, database, RBAC, or backend authorization changes were made.
+- **Regression coverage:** Added a focused frontend test asserting all four legacy mappings and direct route keys.
+- **Modified files:** `Salon SAAS Final Software/frontend/src/lib/tenant.ts`; `Salon SAAS Final Software/frontend/src/__tests__/entitlementLocking.test.ts`.
+- **Verification:** Frontend TypeScript **PASS**; production build **PASS**. Frontend test command was **BLOCKED by Windows Node 24 ENOMEM** (`uv_os_get_passwd returned ENOMEM`), consistent with the environment limitation.
+- **Role/data verification:** The source registry confirms the four canonical keys are legacy-expanded from `cash`, `attendance`, and `biometrics`; the actual authenticated Shazia role, tenant payload, Gold plan version, sync version, and live browser route results were **UNTESTED** in this run because no authenticated browser session/credentials were available. Payment Accounts and Tax Settings retain their existing SUPER_ADMIN-only UI/RBAC checks; this fix does not widen them to ADMIN.
+- **Live status:** **CODE VERIFIED; LIVE BROWSER UNTESTED.** No database, plan, subscription, tenant, or financial data changed.
