@@ -1,0 +1,6 @@
+{
+  "name": "SalonSys SaaS Platform Portal",
+  "description": "Enterprise Master Administration and SaaS Control Center for SalonSys by iSysware.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
