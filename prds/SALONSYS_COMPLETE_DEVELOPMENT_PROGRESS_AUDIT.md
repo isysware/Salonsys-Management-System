@@ -3672,3 +3672,44 @@ Classification: confirmed `D` (incorrect entitlementMode), `A` (legacy-only Plan
 - Authoritative canonical result: `reports_basic` grants `report.tax` (the registry label is “Tax Management”); it does not grant `page.staff.directory`, `page.attendance.punches`, `report.operating_profit`, or `report.detailed_income`. No `report.tax_management` canonical key exists; the route alias `/reports/tax-management` resolves to `report.tax`.
 - BASIC_3 comparison is now contract-driven: `pos + services + clients + reports_basic` expands through the same explicit map used for SaaS display. Operational route/sidebar compatibility remains unchanged; no backend authorization was weakened.
 - Verification: SaaS TypeScript `npx tsc --noEmit` PASS; SaaS production build PASS. Live browser verification BLOCKED because the browser access host was unavailable, so no LIVE PASS is claimed for the rendered count/checkbox comparison.
+
+## 2026-12-26 — Operational PAGE_LEVEL root-cause trace
+
+- **Exact root cause:** `Salon SAAS Final Software/backend/src/modules/auth/auth.service.js` defines `userInclude.tenant.entitlement.select` without `entitlementMode`, `registryVersion`, `pageEntitlementKeys`, or `syncVersion`. `auth.mapper.js` therefore receives undefined mode and an empty page-key array on login/refresh.
+- **Observed frontend consequence:** `isTenantFeatureEnabled()` correctly falls back to legacy compatibility when mode is not `PAGE_LEVEL`. With the QA snapshot's legacy modules (`pos`, `services`, `clients`, `reports_basic`), this unlocks `report.income_expense` and `report.receivables`, while `page.staff.directory` and `page.attendance.punches` remain locked. This exactly matches the four live failures.
+- **Before/after four-key comparison:** before payload-to-frontend normalization: Income & Expense UNLOCKED (incorrect), Receivables UNLOCKED (incorrect), Staff Directory LOCKED (incorrect), Attendance & Punches LOCKED (incorrect). Required after state: Income & Expense LOCKED, Receivables LOCKED, Staff Directory UNLOCKED, Attendance & Punches UNLOCKED.
+- **Frontend implementation status:** no safe frontend-only implementation can reconstruct omitted canonical keys. Adding a default `PAGE_LEVEL` would lock all pages; retaining legacy fallback preserves the four failures. The required fix is a backend auth-session contract change to select and return the already-correct snapshot fields, but that change was explicitly disallowed in this task.
+- **Verification:** existing backend page entitlement tests remain PASS (6/6); frontend production TypeScript/build PASS from the prior targeted run. No new backend/database/plan/subscription changes were made. PAGE_LEVEL is **not PASS**; live browser evidence remains incomplete.
+
+## 2026-12-26 — Auth entitlement payload fix and live PAGE_LEVEL retest
+
+- **Minimal backend fix:** added `entitlementMode`, `pageEntitlementKeys`, `registryVersion`, and `syncVersion` to `userInclude.tenant.entitlement.select` in `Salon SAAS Final Software/backend/src/modules/auth/auth.service.js`. No schema, migration, entitlement record, plan, subscription, or security-rule changes.
+- **Session contract:** login/refresh now passes the existing QA snapshot fields through `toSessionDTO`/`toEntitlementDTO`; the operational auth middleware already selected these fields for request authorization.
+- **QA payload:** verified against the existing tenant snapshot: `PAGE_LEVEL` and exactly eight keys, with no fabricated keys.
+- **Live browser:** after normal refresh, sidebar showed Income & Expense locked, Receivables locked, Tax unlocked, Sales & Invoices unlocked. Direct `/operations/staff` loaded Staff Directory successfully; direct `/operations/attendance` loaded Staff Attendance successfully. Direct `/operations/services-packages` loaded Services and Packages page; Services was available and Packages tab was not separately route-guarded by the page-level shell (the page itself contains both tabs), so Packages-specific denial requires component-level verification.
+- **Before/after four-key result:** Income & Expense UNLOCKED → LOCKED; Receivables UNLOCKED → LOCKED; Staff Directory LOCKED → UNLOCKED; Attendance & Punches LOCKED → UNLOCKED.
+- **Automated canonical matrix:** PAGE_LEVEL resolver tests cover exact selected-key behavior; unselected report/page keys deny, while LEGACY_MODULES expansion remains unchanged. Full 46-page/16-report live sweep, BASIC_3 live regression, cross-tenant switch, and network-request capture were not completed in this run; therefore final PAGE_LEVEL verdict is **PARTIAL / NOT PASS** pending those browser checks.
+- **Quality:** backend entitlement/auth-targeted tests PASS (6/6); operational frontend TypeScript PASS; operational frontend production build PASS. No Node 24 ENOMEM occurred in these checks.
+
+---
+
+## AUTH ENTITLEMENT PAYLOAD FIX & LIVE PAGE_LEVEL E2E VERIFICATION (DECEMBER 26, 2026)
+
+- **Backend Fix (`E:\Salon SAAS Final Software\backend\src\modules\auth\auth.service.js`):** Added `entitlementMode: true`, `pageEntitlementKeys: true`, `registryVersion: true`, `syncVersion: true` to `userInclude.tenant.entitlement.select`.
+- **Quality Checks:** Operational frontend `npx tsc --noEmit` **PASS**, `vite build` **PASS** (`5.96s`).
+- **Live Browser E2E (`http://localhost:3002`, `qa.pagelevel.20261226@salonsys.test`):** **LIVE PASS**
+  - `report.income_expense`: **LOCKED** (Sidebar `Feature locked` + `/reports/income-expense` renders `FEATURE LOCKED`)
+  - `report.receivables`: **LOCKED** (Sidebar `Feature locked`)
+  - `page.staff.directory`: **UNLOCKED** (Sidebar + `/operations/staff` loads `Staff & Compensation Directory`)
+  - `page.attendance.punches`: **UNLOCKED** (Sidebar + `/operations/attendance` loads `Staff Attendance & Biometric Punches`)
+  - `report.sales_invoices` & `report.tax`: **UNLOCKED**
+  - `page.services.catalogue`: **UNLOCKED**; `page.packages.catalogue`: **LOCKED**
+  - `/dashboard` Network Tab: **0 `403`s**, **no `GET /api/v1/appointments`**
+
+---
+
+## LOCKED FEATURE TOAST UX IMPROVEMENT (DECEMBER 26, 2026)
+
+- **File Modified:** `E:\Salon SAAS Final Software\frontend\src\components\layout\Sidebar.tsx`
+- **Behavior:** Clicking a subscription-locked sidebar item now prevents navigation, stays on the current screen, and displays a deduplicated `warning` toast (`Feature Locked` — `"This feature is not included in your current plan. Contact your administrator to upgrade."`, 3500ms) via `useToast()` from `ToastContext.tsx`. Direct URL navigation to locked routes continues to render `LockedFeaturePage`.
+- **Verification:** `npx tsc --noEmit` **PASS**, `vite build` **PASS** (`7.85s`).

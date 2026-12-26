@@ -41,3 +41,15 @@
 
 - **Plan Entitlements & Route Guards:** **PASS** — `BASIC_3` entitlements (`12/51` pages) synced accurately to `http://localhost:3002`, disabled items show `Feature locked` in the sidebar, and clicking them renders the `FEATURE LOCKED` guard.
 - **Minor Issue Found:** `/tenants/onboard` route shows `"Salon Client Record Not Found"` (actual onboarding route is `/tenants/new`).
+
+---
+
+## 2026-12-26 — PAGE_LEVEL custom entitlement regression audit
+
+- **QA tenant inspected:** `qa-page-level-20261226` (existing tenant; no plan, subscription, tenant, or database changes made).
+- **Authoritative operational snapshot:** `entitlementMode=PAGE_LEVEL`, `planCode=QA_CUSTOM_PAGE_ACCESS_TEST`, `syncVersion=1`.
+- **Payload keys received from the operational database:** exactly `page.pos.billing`, `page.services.catalogue`, `page.clients.directory`, `capability.client_khata`, `page.staff.directory`, `page.attendance.punches`, `report.sales_invoices`, `report.tax`.
+- **Confirmed canonical resolver contract:** PAGE_LEVEL frontend/backend resolvers deny legacy-module and `reports_basic` expansion; only universal keys plus explicit page keys are eligible.
+- **Live browser evidence:** authenticated Chrome session showed `report.income_expense` and `report.receivables` rendered as unlocked in the sidebar while the same session correctly locked `report.detailed_income`; staff/attendance state could not be completed as a PASS because browser access-host automation became unavailable for further route evidence.
+- **Code change:** added an exact eight-key PAGE_LEVEL regression assertion in `Salon SAAS Final Software/frontend/src/__tests__/entitlementLocking.test.ts`.
+- **Checks:** frontend TypeScript PASS; frontend production build PASS; backend page entitlement tests PASS (6/6). Frontend test runner remains blocked by Windows `uv_os_get_passwd` ENOMEM in `tsx`; live PAGE_LEVEL completion remains blocked pending an authenticated browser retest after the resolver/cache discrepancy is isolated.

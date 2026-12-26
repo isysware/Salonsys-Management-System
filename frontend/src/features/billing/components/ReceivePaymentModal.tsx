@@ -311,6 +311,9 @@ export function ReceivePaymentModal({
       if (onSuccess) {
         onSuccess(result.payment);
       }
+      onClose();
+      if (false) {
+      }
     } catch (err: unknown) {
       setErrorMessage(err instanceof Error ? err.message : 'Unexpected payment posting error.');
     } finally {
