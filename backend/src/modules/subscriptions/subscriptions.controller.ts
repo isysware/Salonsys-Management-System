@@ -149,6 +149,7 @@ const ScheduledChangeExecuteSchema = z
       .optional(),
     reason: z.string().trim().min(3).max(500),
     authorizedOverride: z.boolean().optional(),
+    expectedSubscriptionVersion: z.number().int().positive().optional(),
   })
   .strict();
 

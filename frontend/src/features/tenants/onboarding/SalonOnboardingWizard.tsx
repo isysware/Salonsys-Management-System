@@ -114,7 +114,7 @@ export const SalonOnboardingWizard: React.FC = () => {
   const currentDate = state.simulationSettings?.currentDate || '2026-11-02';
 
   // Active plans eligible for new signups (excludes archived plans)
-  const activePlans = useMemo(() => selectActivePlansForNewSignups(state), [state]);
+  const activePlans = useMemo(() => selectActivePlansForNewSignups(state).filter((plan) => plan.currentVersion?.isPublished === true && plan.currentVersion.isActive), [state]);
 
   // Existing slugs for uniqueness checking (case-insensitive)
   const existingSlugs = useMemo(

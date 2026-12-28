@@ -95,6 +95,7 @@ export const TenantDetailPage: React.FC = () => {
   const [activationBusy, setActivationBusy] = useState(false);
   const [activationError, setActivationError] = useState<string | null>(null);
   const canIssueActivation = ['SUPER_ADMIN', 'ADMIN'].includes(String((state.currentPortalUser as any)?.role || ''));
+  const canChangePlan = String((state.currentPortalUser as any)?.role || '') === 'SUPER_ADMIN';
   const generateActivation = async () => {
     if (!tenantId) return;
     setActivationBusy(true); setActivationError(null);
@@ -278,7 +279,7 @@ export const TenantDetailPage: React.FC = () => {
                   <RefreshCw className="w-3.5 h-3.5" />
                   <span>Lifecycle</span>
                 </button>
-                <button
+                {canChangePlan && <button
                   onClick={() => setIsPlanChangeModalOpen(true)}
                   disabled={effectiveSub.status === 'CANCELLED'}
                   className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-xs flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
@@ -286,7 +287,7 @@ export const TenantDetailPage: React.FC = () => {
                 >
                   <Layers className="w-3.5 h-3.5 text-[#9D2558]" />
                   <span>Change Plan</span>
-                </button>
+                </button>}
               </>
             )}
           </div>

@@ -82,6 +82,8 @@ export const subscriptionsApi = {
     api.post<unknown>(`/api/v1/subscriptions/${id}/lifecycle`, payload),
   planChange: (id: string, payload: unknown) =>
     api.post<unknown>(`/api/v1/subscriptions/${id}/scheduled-changes`, payload),
+  planChangePreview: (id: string, payload: unknown) =>
+    api.post<unknown>(`/api/v1/subscriptions/${id}/plan-change/preview`, payload),
   priceAdjustment: (id: string, payload: unknown) =>
     api.post<unknown>(`/api/v1/subscriptions/${id}/price-adjustments`, payload),
   bulkPriceMigration: (payload: unknown, idempotencyKey?: string) =>

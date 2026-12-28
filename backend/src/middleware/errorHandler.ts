@@ -90,9 +90,12 @@ export function errorHandler(
 
   logger.error(
     {
+      correlationId: req.correlationId ?? req.headers['x-correlation-id'] ?? null,
       path: req.path,
       method: req.method,
       errorName: err instanceof Error ? err.name : 'UnknownError',
+      errorMessage: err instanceof Error ? err.message : String(err),
+      ...(err instanceof Error && err.stack ? { stack: err.stack } : {}),
     },
     'Unhandled exception in Express pipeline.'
   );

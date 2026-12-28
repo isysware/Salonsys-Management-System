@@ -3817,3 +3817,26 @@ Classification: confirmed `D` (incorrect entitlementMode), `A` (legacy-only Plan
 - **Verification:** Frontend TypeScript **PASS**; production build **PASS**. Frontend test command was **BLOCKED by Windows Node 24 ENOMEM** (`uv_os_get_passwd returned ENOMEM`), consistent with the environment limitation.
 - **Role/data verification:** The source registry confirms the four canonical keys are legacy-expanded from `cash`, `attendance`, and `biometrics`; the actual authenticated Shazia role, tenant payload, Gold plan version, sync version, and live browser route results were **UNTESTED** in this run because no authenticated browser session/credentials were available. Payment Accounts and Tax Settings retain their existing SUPER_ADMIN-only UI/RBAC checks; this fix does not widen them to ADMIN.
 - **Live status:** **CODE VERIFIED; LIVE BROWSER UNTESTED.** No database, plan, subscription, tenant, or financial data changed.
+
+## CHANGE PLAN TARGET LIST FIX (DECEMBER 28, 2026)
+
+- **Root cause:** The modal only inspected `plan.currentVersion.isActive`. Published versions can validly remain in `plan.versions` while `currentVersion` is null, historical, or mapped to a draft fallback. This silently filtered the published `QA_SYNTHETIC_PLAN` target and left confirmation disabled.
+- **Fix:** Added a shared published-target resolver requiring `isPublished === true` and `isActive === true`, selecting from all returned versions, excluding only the current effective plan/version. The modal now renders an explicit empty state and uses the selected published version for preview/confirmation.
+- **Secondary finding/fix:** Onboarding previously filtered only archived plans. It could expose draft-only plans. Its selector now requires an active published current version; billing behavior was not changed.
+- **Modified files:** `frontend/src/domain/calculations/planChangeTargets.ts`; `frontend/src/domain/types/index.ts`; `frontend/src/features/subscriptions/components/PlanChangeModal.tsx`; `frontend/src/features/tenants/onboarding/SalonOnboardingWizard.tsx`; `frontend/src/test/planChangeTargets.test.ts`.
+- **Verification:** Focused target eligibility tests **PASS (3/3)**; TypeScript **PASS**; production build **PASS**. No browser QA, database changes, or financial transactions were performed.
+
+## IMMEDIATE PLAN CHANGE 500 FIX (DECEMBER 28, 2026)
+
+- **Root cause:** During an IMMEDIATE plan change, the service created the new `SubscriptionScheduledChange` as `PENDING` with `NEXT_RENEWAL` timing before calling the canonical renewal invoice builder. That builder correctly interpreted the pending row as a future plan override, so the immediate invoice path could enter an invalid/conflicting renewal state and surface as an internal error.
+- **Minimal fix:** Immediate changes now persist their already-applied history row as `APPLIED` with `IMMEDIATE` timing before invoking invoice generation. The canonical invoice builder therefore bills the newly updated subscription cycle exactly once and cannot re-apply the same change at renewal. Existing transaction rollback, outbox synchronization, invoice, ledger, and idempotency mechanisms remain unchanged.
+- **Modified file:** `backend/src/modules/subscriptions/subscriptions.service.ts`.
+- **Verification:** Backend TypeScript production build **PASS**. No live QA tenant, invoice, payment, ledger, or browser state was modified. A live end-to-end confirmation remains for Antigravity.
+
+## CHANGE PLAN 500 ROOT CAUSE FIX (DECEMBER 28, 2026)
+
+- **Exact exception:** `PrismaClientKnownRequestError` at `createRenewalInvoiceInsideTx` during `prisma.invoice.create()`: “The provided value for the column is too long for the column's type.” The generated plan-change invoice idempotency key combined correlation ID, subscription UUID, target-version UUID, and date (139 characters) while `Invoice.idempotencyKey` is `VARCHAR(128)`.
+- **Root cause:** Idempotency key length overflow, not billing math, ledger logic, renewal dates, outbox, or transaction handling. The transaction rolled back as designed.
+- **Fix:** Hash the deterministic composite identity with SHA-256 and prefix it, producing a bounded key below the database limit while preserving retry deduplication semantics. Added safe correlation-aware error logging with server-side message/stack only; request/payment secrets are not logged.
+- **Runtime:** Rebuilt and restarted the single listener on port 4000. Fresh process PID 7332 is listening and reports `databaseTarget=salonsys_platform_dev`.
+- **Verification:** Backend build **PASS**; focused non-live tests **PASS (9/9)**. No live QA tenant or financial records were mutated. Live end-to-end financial confirmation remains Antigravity-owned.

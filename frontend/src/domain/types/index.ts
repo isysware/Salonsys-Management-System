@@ -51,6 +51,7 @@ export interface PlanVersion {
   maxStaff: number;
   maxDevices: number;
   isActive: boolean;
+  isPublished?: boolean;
   effectiveFrom: string;
   changeReason?: string;
   publishedBy?: string;

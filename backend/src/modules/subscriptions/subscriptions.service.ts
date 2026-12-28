@@ -30,10 +30,12 @@ import {
   serializePaisaDTO,
   toPaisaBigInt,
 } from '../../lib/money.js';
+import crypto from 'node:crypto';
 import type { AuthenticatedActorContext } from '../../types/express.js';
 import { recordAuditEvent } from '../audit/audit.service.js';
 import { enqueueOutboxEvent } from '../integration/outbox.service.js';
 import { resolveEffectivePlanVersion } from '../plans/plans.service.js';
+import { createRenewalInvoiceInsideTx } from '../billing/renewals.service.js';
 
 const PLAN_TIER_RANK: Record<string, number> = {
   BASIC: 1,
@@ -833,7 +835,12 @@ export async function previewPlanChange(
     prisma.subscription.findUnique({
       where: { id: subscriptionId },
       include: {
-        tenant: { include: { branches: { where: { isActive: true } } } },
+        tenant: {
+          include: {
+            branches: { where: { isActive: true } },
+            invoices: { where: { status: { not: 'VOIDED' } }, select: { outstandingPaisa: true } },
+          },
+        },
         planVersion: { include: { entitlements: true, quota: true } },
         contractSnapshot: true,
       },
@@ -862,6 +869,13 @@ export async function previewPlanChange(
     : resolveEffectivePlanVersion(targetPlan.versions, asOfDate) || targetPlan.currentVersion;
   if (!targetVersion) {
     throw new NotFoundError('No effective target plan version found.');
+  }
+  if (!targetVersion.isPublished || !targetVersion.isActive) {
+    throw new ConflictError(
+      'Target plan version must be published and active.',
+      undefined,
+      'PLAN_VERSION_NOT_PUBLISHED'
+    );
   }
 
   const currentRank = getPlanTierRank(sub.planCode);
@@ -903,11 +917,26 @@ export async function previewPlanChange(
   const targetExtraBranchUnitPaisa = serializePaisaDTO(targetVersion.extraBranchMonthlyPricePaisa);
   const targetTotalMonthlyPaisa =
     targetMonthlyRatePaisa + targetExtraBranches * targetExtraBranchUnitPaisa;
+  const targetInvoiceAmountPaisa =
+    sub.billingCycle === 'ANNUAL'
+      ? serializePaisaDTO(targetVersion.annualPricePaisa) +
+        targetExtraBranches * targetExtraBranchUnitPaisa * 12
+      : targetTotalMonthlyPaisa;
   const monthlyDifferencePaisa = targetTotalMonthlyPaisa - currentTotalMonthlyPaisa;
 
   const periodStartIso = utcDateToIsoDate(sub.currentPeriodStart);
   const periodEndIso = utcDateToIsoDate(sub.currentPeriodEnd);
   const totalDaysInPeriod = calculateDaysBetween(periodStartIso, periodEndIso);
+  const billingStartForPreview = input.timing === 'IMMEDIATE' ? asOfDate : periodEndIso;
+  const newBillingPeriod = calculateInitialCoveragePeriod({
+    startDate: billingStartForPreview,
+    billingCycle: sub.billingCycle,
+    billingAnchorType: sub.billingAnchorType,
+  });
+  const currentOutstandingPaisa = sub.tenant.invoices.reduce(
+    (sum, invoice) => sum + serializePaisaDTO(invoice.outstandingPaisa),
+    0
+  );
 
   let effectiveDate = asOfDate;
   let daysElapsed = 0;
@@ -916,25 +945,10 @@ export async function previewPlanChange(
   let isCharge = false;
   let isCredit = false;
 
-  if (input.timing === 'IMMEDIATE') {
-    daysElapsed = Math.min(totalDaysInPeriod, Math.max(0, calculateDaysBetween(periodStartIso, asOfDate)));
-    daysRemaining = Math.max(0, calculateDaysBetween(asOfDate, periodEndIso));
-    const termDiff =
-      sub.billingCycle === 'ANNUAL' ? monthlyDifferencePaisa * 12 : monthlyDifferencePaisa;
-
-    if (totalDaysInPeriod > 0 && daysRemaining > 0 && termDiff !== 0) {
-      proratedAdjustmentPaisa = prorateDailyPaisa(
-        Math.abs(termDiff),
-        daysRemaining,
-        totalDaysInPeriod
-      );
-      isCharge = termDiff > 0;
-      isCredit = termDiff < 0;
-    }
-  } else {
-    effectiveDate = periodEndIso;
-    daysElapsed = totalDaysInPeriod;
-  }
+  // Plan changes never prorate or charge the current period. Access changes are
+  // immediate, while the new recurring amount becomes effective at renewal.
+  effectiveDate = billingStartForPreview;
+  daysElapsed = totalDaysInPeriod;
 
   const currentFeatures =
     sub.contractSnapshot?.allowedModules ??
@@ -982,10 +996,30 @@ export async function previewPlanChange(
         currentExtraBranches === targetExtraBranches
       ),
     step4BillingDependency: {
-      requiresAdjustmentInvoice: input.timing === 'IMMEDIATE' && isCharge && proratedAdjustmentPaisa > 0,
-      requiresDowngradeCredit: input.timing === 'IMMEDIATE' && isCredit && proratedAdjustmentPaisa > 0,
-      proratedAdjustmentPaisa,
+      requiresAdjustmentInvoice: false,
+      requiresDowngradeCredit: false,
+      proratedAdjustmentPaisa: 0,
     },
+    tenant: { id: sub.tenant.id, name: sub.tenant.name, slug: sub.tenant.slug },
+    currentLimits: {
+      maxBranches: sub.planVersion.quota?.maxBranches ?? sub.planVersion.includedBranches,
+      maxStaff: sub.planVersion.quota?.maxStaff ?? null,
+      maxDevices: sub.planVersion.quota?.maxDevices ?? null,
+    },
+    targetLimits: {
+      maxBranches: targetMaxBranches,
+      maxStaff: targetVersion.quota?.maxStaff ?? null,
+      maxDevices: targetVersion.quota?.maxDevices ?? null,
+    },
+    usage: { activeBranches: activeBranchesCount, staff: null, devices: null },
+    currentSubscriptionVersion: sub.version,
+    nextRenewalDate: periodEndIso,
+    billingPolicy: 'Full target recurring invoice starts immediately; no proration, unused credit, or setup fee.',
+    newBillingStartDate: newBillingPeriod.periodStart,
+    newRenewalDate: newBillingPeriod.periodEnd,
+    newInvoiceAmountPaisa: targetInvoiceAmountPaisa,
+    currentOutstandingPaisa,
+    projectedOutstandingPaisa: currentOutstandingPaisa + targetInvoiceAmountPaisa,
   };
 }
 
@@ -1140,11 +1174,15 @@ export async function applySubscriptionPriceAdjustment(
           changeKind: 'PRICE_CHANGE',
           targetMonthlyPaisa: newMonthlyBig,
           effectiveDate: isoDateToUtcDate(preview.effectiveDate),
-          timing: 'NEXT_RENEWAL',
-          status: 'PENDING',
+          // An immediate change is already active; keeping this row pending
+          // would make the canonical renewal builder apply the same plan
+          // change a second time while generating the fresh invoice.
+          timing: 'IMMEDIATE',
+          status: 'APPLIED',
           reason: input.reason.trim(),
           createdById: actor.userId,
           createdByName: actor.name,
+          appliedAt: new Date(),
         },
       });
     }
@@ -1372,6 +1410,7 @@ export async function createOrExecutePlanChange(
     effectiveDate?: string;
     reason: string;
     authorizedOverride?: boolean;
+    expectedSubscriptionVersion?: number;
   }
 ) {
   const preview = await previewPlanChange(prisma, subscriptionId, {
@@ -1413,6 +1452,17 @@ export async function createOrExecutePlanChange(
       );
     }
 
+    if (
+      input.expectedSubscriptionVersion !== undefined &&
+      sub.version !== input.expectedSubscriptionVersion
+    ) {
+      throw new ConflictError(
+        'This plan-change preview is stale. Refresh the preview and confirm again.',
+        undefined,
+        'STALE_PLAN_CHANGE_PREVIEW'
+      );
+    }
+
     const targetVersion = await tx.planVersion.findUniqueOrThrow({
       where: { id: preview.targetPlanVersionId },
       include: { entitlements: true, quota: true },
@@ -1429,12 +1479,21 @@ export async function createOrExecutePlanChange(
         .filter((e) => e.isEnabled)
         .map((e) => e.featureKey);
 
+      const effectiveStart = input.effectiveDate || todayIsoKarachi();
+      const freshPeriod = calculateInitialCoveragePeriod({
+        startDate: effectiveStart,
+        billingCycle: sub.billingCycle,
+        billingAnchorType: sub.billingAnchorType,
+      });
+
       const updatedSub = await tx.subscription.update({
         where: { id: sub.id },
         data: {
           planCode: input.targetPlanCode,
           planVersionId: targetVersion.id,
           extraBranches: preview.targetExtraBranches,
+          currentPeriodStart: isoDateToUtcDate(freshPeriod.periodStart),
+          currentPeriodEnd: isoDateToUtcDate(freshPeriod.periodEnd),
           contractMonthlyPaisa: targetMonthlyBig,
           customBasePricePaisa: null,
           version: { increment: 1 },
@@ -1483,27 +1542,45 @@ export async function createOrExecutePlanChange(
         },
       });
 
-      // Cancel any pending scheduled PLAN_CHANGE superseded by immediate execution
+      // Supersede an older pending plan change before recording the new renewal target.
       await tx.subscriptionScheduledChange.updateMany({
         where: { subscriptionId: sub.id, changeKind: 'PLAN_CHANGE', status: 'PENDING' },
         data: { status: 'CANCELLED', cancelledReason: 'Superseded by immediate plan change' },
       });
 
-      await tx.subscriptionPriceHistory.create({
+      const scheduled = await tx.subscriptionScheduledChange.create({
         data: {
           subscriptionId: sub.id,
           tenantId: sub.tenantId,
-          oldMonthlyPaisa: sub.contractMonthlyPaisa,
-          newMonthlyPaisa: targetMonthlyBig,
-          deltaMonthlyPaisa: targetMonthlyBig - sub.contractMonthlyPaisa,
-          billingCycle: sub.billingCycle,
+          changeKind: ScheduledChangeKind.PLAN_CHANGE,
+          targetPlanCode: input.targetPlanCode,
+          targetPlanVersionId: targetVersion.id,
+          targetExtraBranches: preview.targetExtraBranches,
+          targetMonthlyPaisa: targetMonthlyBig,
           effectiveDate: isoDateToUtcDate(preview.effectiveDate),
-          timing: 'IMMEDIATE',
-          changeType: 'MANUAL_ADJUSTMENT',
-          reason: `${preview.changeType}: ${input.reason.trim()}`,
-          actorId: actor.userId,
-          actorName: actor.name,
+          timing: 'NEXT_RENEWAL',
+          status: 'PENDING',
+          reason: input.reason.trim(),
+          createdById: actor.userId,
+          createdByName: actor.name,
         },
+      });
+
+      // The plan is now active and the new cycle starts today. Reuse the
+      // canonical renewal invoice builder so tax, branch fees and receivable
+      // ledger projection remain identical to normal billing. No setup fee,
+      // credit or proration is supplied.
+      const newInvoice = await createRenewalInvoiceInsideTx(tx, actor, {
+        subscriptionId: sub.id,
+        asOfDate: effectiveStart,
+        issueDate: effectiveStart,
+        dueDate: effectiveStart,
+        // Invoice.idempotencyKey is VARCHAR(128); the previous composite UUID
+        // key exceeded that limit and caused Prisma to reject invoice.create().
+        idempotencyKey: `plan-change-invoice:${crypto
+          .createHash('sha256')
+          .update(`${actor.correlationId}:${sub.id}:${targetVersion.id}:${effectiveStart}`)
+          .digest('hex')}`,
       });
 
       await enqueueOutboxEvent(tx, {
@@ -1540,7 +1617,15 @@ export async function createOrExecutePlanChange(
           changeType: preview.changeType,
           previousPlanCode: sub.planCode,
           targetPlanCode: input.targetPlanCode,
-          proratedAdjustmentPaisa: preview.proratedAdjustmentPaisa,
+          currentPeriodPricePreserved: false,
+          invoiceId: newInvoice.id,
+          invoiceNumber: newInvoice.invoiceNumber,
+          billingStartDate: freshPeriod.periodStart,
+          nextRenewalDate: freshPeriod.periodEnd,
+          fullRecurringChargePaisa: preview.targetTotalMonthlyPaisa,
+          noProration: true,
+          noUnusedCredit: true,
+          setupFeeChargedPaisa: 0,
           reason: input.reason.trim(),
         },
         ipAddress: actor.ipAddress,
@@ -1550,7 +1635,8 @@ export async function createOrExecutePlanChange(
       return {
         appliedImmediately: true,
         subscription: serializeSubscriptionDto(updatedSub),
-        scheduledChange: null,
+        scheduledChange: { id: scheduled.id, effectiveDate: utcDateToIsoDate(scheduled.effectiveDate), status: 'APPLIED' },
+        invoice: { id: newInvoice.id, invoiceNumber: newInvoice.invoiceNumber, grossTotalPaisa: serializePaisaDTO(newInvoice.grossTotalPaisa) },
         preview,
       };
     }
