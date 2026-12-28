@@ -6,6 +6,10 @@ import {
 } from '../../lib/errors.js';
 import { todayIsoKarachi, utcDateToIsoDate } from '../../lib/dates.js';
 import { serializePaisaDTO } from '../../lib/money.js';
+import {
+  queueEmailNotification,
+  renderSubscriptionActivatedEmail,
+} from '../notifications/emailNotification.service.js';
 import type { AuthenticatedActorContext } from '../../types/express.js';
 import { recordAuditEvent } from '../audit/audit.service.js';
 import { enqueueOutboxEvent, runWithIdempotency } from '../integration/outbox.service.js';
@@ -389,6 +393,24 @@ export async function completeStagedOnboarding(
       const provisioned = await prisma.$transaction((tx) =>
         provisionTenantInsideTransaction(tx, actor, atomicInput, row.id)
       );
+
+      const ownerEmail = (provisioned as any).owner?.email || (atomicInput as any).ownerEmail || (provisioned.tenant as any).ownerEmail;
+      if (ownerEmail) {
+        queueEmailNotification(prisma, {
+          tenantId: provisioned.tenant.id,
+          type: 'SUBSCRIPTION_ACTIVATED',
+          eventKey: `SUBSCRIPTION_ACTIVATED:${provisioned.subscription.id}`,
+          recipientEmail: ownerEmail,
+          email: renderSubscriptionActivatedEmail({
+            salonName: provisioned.tenant.name,
+            planName: provisioned.subscription.planCode,
+            billingCycle: provisioned.subscription.billingCycle,
+            startDate: provisioned.subscription.currentPeriodStart,
+            nextRenewalDate: provisioned.subscription.currentPeriodEnd,
+            amountPaisa: Number((provisioned.subscription as any).agreedMonthlyPricePaisa ?? (provisioned.subscription as any).monthlyRatePaisa ?? 0),
+          }),
+        });
+      }
 
       return {
         statusCode: 201,

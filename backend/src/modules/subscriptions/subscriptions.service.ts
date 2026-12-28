@@ -8,6 +8,10 @@ import {
   SubscriptionStatus,
   type PrismaClient,
 } from '@prisma/client';
+import {
+  queueEmailNotification,
+  renderPlanChangedEmail,
+} from '../notifications/emailNotification.service.js';
 import type { PlanCode } from '../../lib/planCode.js';
 import {
   ConflictError,
@@ -1592,7 +1596,10 @@ export async function createOrExecutePlanChange(
           platformTenantId: sub.tenantId,
           subscriptionId: sub.id,
           planCode: input.targetPlanCode,
+          planName: (targetVersion as any).plan?.name ?? input.targetPlanCode,
           planVersionId: targetVersion.id,
+          subscriptionStartsAt: freshPeriod.periodStart,
+          subscriptionEndsAt: freshPeriod.periodEnd,
           allowedModules: targetFeatures,
           entitlementMode: targetVersion.entitlementMode,
           registryVersion: targetVersion.registryVersion,
@@ -1637,6 +1644,26 @@ export async function createOrExecutePlanChange(
         ipAddress: actor.ipAddress,
         correlationId: actor.correlationId,
       });
+
+      const recipientEmail = (sub.tenant as any)?.ownerEmail || (sub.tenant as any)?.email;
+      if (recipientEmail) {
+        queueEmailNotification(prisma, {
+          tenantId: sub.tenantId,
+          type: 'PLAN_CHANGED',
+          eventKey: `PLAN_CHANGED:${scheduled.id}`,
+          recipientEmail,
+          email: renderPlanChangedEmail({
+            salonName: sub.tenant.name,
+            previousPlan: sub.planCode,
+            newPlan: preview.targetPlanCode,
+            effectiveDate: freshPeriod.periodStart,
+            newAmountPaisa: Number(preview.targetTotalMonthlyPaisa),
+            newRenewalDate: freshPeriod.periodEnd,
+            invoiceNumber: newInvoice.invoiceNumber,
+            invoiceAmountPaisa: Number(newInvoice.grossTotalPaisa),
+          }),
+        });
+      }
 
       return {
         appliedImmediately: true,

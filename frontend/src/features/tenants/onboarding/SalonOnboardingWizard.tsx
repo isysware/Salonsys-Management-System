@@ -191,6 +191,47 @@ export const SalonOnboardingWizard: React.FC = () => {
     allocationAmountPaisa?: number;
   } | null>(null);
 
+  React.useEffect(() => {
+    if (!onboardedResult) return;
+    const canvas = document.createElement('canvas');
+    canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:9999;';
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    document.body.appendChild(canvas);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) { canvas.remove(); return; }
+    const colors = ['#9D2558', '#2563eb', '#10b981', '#f59e0b', '#ec4899', '#3b82f6'];
+    const pieces = Array.from({ length: 110 }, () => ({
+      x: Math.random() * canvas.width,
+      y: -20 - Math.random() * 200,
+      w: 6 + Math.random() * 6,
+      h: 10 + Math.random() * 10,
+      vx: (Math.random() - 0.5) * 4,
+      vy: 3 + Math.random() * 4.5,
+      rot: Math.random() * Math.PI * 2,
+      vr: (Math.random() - 0.5) * 0.2,
+      color: colors[Math.floor(Math.random() * colors.length)],
+    }));
+    let raf = 0;
+    const start = performance.now();
+    const tick = (now: number) => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      for (const p of pieces) {
+        p.x += p.vx; p.y += p.vy; p.rot += p.vr; p.vy += 0.05;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        ctx.restore();
+      }
+      if (now - start < 3200) raf = requestAnimationFrame(tick);
+      else canvas.remove();
+    };
+    raf = requestAnimationFrame(tick);
+    return () => { cancelAnimationFrame(raf); canvas.remove(); };
+  }, [onboardedResult]);
+
   // Auto-select initial active payment account
   useEffect(() => {
     if (!selectedAccountId && state.accounts && state.accounts.length > 0) {

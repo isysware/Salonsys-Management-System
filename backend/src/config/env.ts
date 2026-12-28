@@ -69,6 +69,18 @@ const EnvSchema = z.object({
   INTEGRATION_EXPECTED_DATABASE: z.string().trim().min(1).optional(),
   INTEGRATION_ALLOWED_DESTINATION_URL: z.string().trim().url().optional(),
   OPERATIONAL_INTEGRATION_TIMEOUT_MS: z.coerce.number().int().min(500).max(60000).default(10000),
+
+  // Nodemailer SMTP Email Notification Configuration
+  SMTP_HOST: z.string().trim().optional(),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+  SMTP_SECURE: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
+  SMTP_USER: z.string().trim().optional(),
+  SMTP_PASSWORD: z.string().optional(),
+  SMTP_FROM_EMAIL: z.string().trim().default('no-reply@salonsys.pk'),
+  SMTP_FROM_NAME: z.string().trim().default('SalonSys Billing & Support'),
 });
 
 export type AppEnv = Omit<z.infer<typeof EnvSchema>, 'JWT_ACCESS_SECRET' | 'COOKIE_SECURE'> & {
