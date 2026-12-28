@@ -9,7 +9,7 @@
 import React, { useState, useMemo } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { usePlatformStore } from '../../store/PlatformStore';
-import { tenantsApi } from '../../api/domain';
+import { tenantsApi, plansApi, type PageEntitlementRegistryEntry } from '../../api/domain';
 import {
   selectTenantFinancialSummary,
   selectTenantInvoices,
@@ -23,6 +23,7 @@ import {
 import { formatPKR } from '../../domain/calculations/money';
 import { formatDisplayDate, calculateDaysRemaining } from '../../domain/calculations/dates';
 import { ALL_FEATURE_MODULES, FEATURE_CATEGORIES } from '../../domain/constants/featureModules';
+import { resolveEffectivePageKeys } from '../../domain/constants/legacyPageExpansion';
 import { SubscriptionLifecycleActionType, Invoice } from '../../domain/types';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { SubscriptionLifecycleModal } from '../subscriptions/components/SubscriptionLifecycleModal';
@@ -72,10 +73,14 @@ export const TenantDetailPage: React.FC = () => {
   const navigate = useNavigate();
   const { state } = usePlatformStore();
   const [backendTenant, setBackendTenant] = useState<unknown>(null);
+  const [pageRegistry, setPageRegistry] = useState<PageEntitlementRegistryEntry[]>([]);
   React.useEffect(() => {
     if (!tenantId) return;
     tenantsApi.get(tenantId).then(setBackendTenant).catch(() => {});
   }, [tenantId]);
+  React.useEffect(() => {
+    plansApi.getPageEntitlementsCatalog().then(({ entries }) => setPageRegistry(entries || [])).catch(() => setPageRegistry([]));
+  }, []);
   void backendTenant;
   const currentDate = state.simulationSettings?.currentDate || '2026-11-02';
 
@@ -155,6 +160,14 @@ export const TenantDetailPage: React.FC = () => {
   const tenantPayments = selectTenantPayments(state, tenant.id);
   const contractedVersion = selectTenantContractedPlanVersion(state, tenant.id);
   const contractedFeatures = selectTenantContractedFeatures(state, tenant.id);
+  const contractedPageKeys = useMemo(() => resolveEffectivePageKeys(
+    contractedVersion?.entitlementMode ?? 'LEGACY_MODULES',
+    contractedVersion?.pageEntitlementKeys,
+    contractedFeatures,
+    pageRegistry,
+  ), [contractedVersion?.entitlementMode, contractedVersion?.pageEntitlementKeys, contractedFeatures, pageRegistry]);
+  const contractedPageKeySet = useMemo(() => new Set(contractedPageKeys), [contractedPageKeys]);
+  const includedPageCount = pageRegistry.filter((entry) => contractedPageKeySet.has(entry.key)).length;
   const contractDiagnostic = getTenantContractVersionDiagnostic(state, tenant.id);
   const effectiveSub = getEffectiveSubscriptionForTenant(state, tenant.id, currentDate);
   const effectiveStatus = getTenantEffectiveLifecycleStatus(state, tenant.id, currentDate);
@@ -933,36 +946,36 @@ export const TenantDetailPage: React.FC = () => {
             </div>
           </div>
 
-          {/* 20-Feature Entitlements Matrix */}
+          {/* Canonical Page & Feature Entitlements Matrix */}
           <div className="p-5 rounded-2xl bg-white/75 backdrop-blur-2xl backdrop-saturate-150 border border-white/90 shadow-2xs space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-100 pb-3">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">
-                  Contracted Feature Entitlements (20 Modules)
+                  Page &amp; Feature Entitlements
                 </h3>
                 <p className="text-[11px] text-slate-500">
-                  Exact feature flags and functional access granted to this salon under their signed contract snapshot.
+                  Effective canonical access from this tenant's contracted published plan/version snapshot.
                 </p>
               </div>
               <div className="px-3 py-1 rounded-xl bg-[#9D2558]/10 text-[#9D2558] text-xs font-bold shrink-0 self-start sm:self-center">
-                {contractedFeatures.length} of {ALL_FEATURE_MODULES.length} Modules Active
+                {includedPageCount} of {pageRegistry.length || 51} Active
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {ALL_FEATURE_MODULES.map((module) => {
-                const isIncluded = contractedFeatures.includes(module.key);
+              {pageRegistry.map((entry) => {
+                const isIncluded = contractedPageKeySet.has(entry.key);
 
                 return (
                   <div
-                    key={module.key}
+                    key={entry.key}
                     className={`p-3 rounded-xl border text-xs space-y-1.5 transition-colors ${isIncluded
                         ? 'bg-emerald-50/40 border-emerald-200/80 text-slate-900'
                         : 'bg-slate-50/60 border-slate-200/60 text-slate-400 opacity-70'
                       }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold text-xs truncate">{module.name}</span>
+                      <span className="font-bold text-xs truncate">{entry.label}</span>
                       {isIncluded ? (
                         <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px] flex items-center gap-1 shrink-0">
                           <CheckCircle2 className="w-3 h-3 text-emerald-600" />
@@ -976,10 +989,10 @@ export const TenantDetailPage: React.FC = () => {
                       )}
                     </div>
                     <div className="text-[10px] text-slate-500 line-clamp-2">
-                      {module.description}
+                      {entry.description || entry.key}
                     </div>
                     <div className="text-[9px] font-mono text-slate-400 pt-1 border-t border-slate-100">
-                      key: {module.key} • {module.category}
+                      key: {entry.key} • {entry.department || entry.kind || 'Feature'}
                     </div>
                   </div>
                 );

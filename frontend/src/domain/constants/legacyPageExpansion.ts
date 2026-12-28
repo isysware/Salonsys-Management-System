@@ -26,6 +26,7 @@ export const LEGACY_PAGE_EXPANSION: Partial<Record<FeatureKey, string[]>> = {
 export function resolveEffectivePageKeys(mode: 'PAGE_LEVEL' | 'LEGACY_MODULES', pageEntitlementKeys: string[] | undefined, allowedModules: FeatureKey[], registry: PageEntitlementRegistryEntry[]): string[] {
   if (mode === 'PAGE_LEVEL') {
     const selected = new Set(pageEntitlementKeys ?? []);
+    registry.filter((entry) => entry.universal).forEach((entry) => selected.add(entry.key));
     return registry.filter((entry) => selected.has(entry.key)).map((entry) => entry.key);
   }
   const expanded = new Set(registry.filter((entry) => entry.universal).map((entry) => entry.key));

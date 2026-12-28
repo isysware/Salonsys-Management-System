@@ -3840,3 +3840,10 @@ Classification: confirmed `D` (incorrect entitlementMode), `A` (legacy-only Plan
 - **Fix:** Hash the deterministic composite identity with SHA-256 and prefix it, producing a bounded key below the database limit while preserving retry deduplication semantics. Added safe correlation-aware error logging with server-side message/stack only; request/payment secrets are not logged.
 - **Runtime:** Rebuilt and restarted the single listener on port 4000. Fresh process PID 7332 is listening and reports `databaseTarget=salonsys_platform_dev`.
 - **Verification:** Backend build **PASS**; focused non-live tests **PASS (9/9)**. No live QA tenant or financial records were mutated. Live end-to-end financial confirmation remains Antigravity-owned.
+
+## TENANT PROFILE CANONICAL ENTITLEMENT DISPLAY (DECEMBER 28, 2026)
+
+- **Root cause:** Tenant Profile rendered the legacy `ALL_FEATURE_MODULES` / 20-module matrix and counted only `allowedModules`, while Plan Builder already used the backend page-entitlement registry and PAGE_LEVEL/LEGACY_MODULES resolver.
+- **Fix:** Tenant Profile now loads the canonical page-entitlement catalog, resolves access from the tenant's contracted published plan/version snapshot, and renders the registry's labels, keys, groups, active/locked states, and counts. PAGE_LEVEL uses exact selected keys plus universal essentials; LEGACY_MODULES uses the existing compatibility expansion adapter. No tenant snapshot or billing data is changed.
+- **Modified files:** `frontend/src/features/tenants/TenantDetailPage.tsx`; `frontend/src/domain/constants/legacyPageExpansion.ts`; `frontend/src/test/tenantEntitlementDisplay.test.ts`.
+- **Verification:** Focused PAGE_LEVEL/LEGACY_MODULES/count tests **PASS (3/3)**; TypeScript **PASS**; production build **PASS**. Browser QA remains Antigravity-owned.
