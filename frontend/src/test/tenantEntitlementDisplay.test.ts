@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { resolveEffectivePageKeys } from '../domain/constants/legacyPageExpansion';
+import { selectTenantContractedPlanVersion } from '../domain/selectors';
 
 const registry = [
   { key: 'essential', label: 'Essential', department: 'Core', universal: true },
@@ -23,5 +24,14 @@ describe('tenant entitlement display resolution', () => {
     const keys = resolveEffectivePageKeys('PAGE_LEVEL', ['page.pos.billing'], [], registry);
     expect(registry.filter((entry: any) => keys.includes(entry.key)).length).toBe(2);
     expect(registry.length - registry.filter((entry: any) => keys.includes(entry.key)).length).toBe(2);
+  });
+
+  it('uses the tenant contract version id and does not fall back to latest catalogue data', () => {
+    const versionA = { id: 'published-a', allowedModules: ['pos'], isActive: true };
+    const versionB = { id: 'published-b', allowedModules: ['services'], isActive: true };
+    const state = { tenants: [{ id: 'tenant-1', contractPlanCode: 'STANDARD', contractPlanVersionId: 'published-a' }], plans: [{ code: 'STANDARD', versions: [versionA, versionB] }] } as any;
+    expect(selectTenantContractedPlanVersion(state, 'tenant-1')?.id).toBe('published-a');
+    state.tenants[0].contractPlanVersionId = 'published-b';
+    expect(selectTenantContractedPlanVersion(state, 'tenant-1')?.id).toBe('published-b');
   });
 });

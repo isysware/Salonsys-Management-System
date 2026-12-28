@@ -3847,3 +3847,18 @@ Classification: confirmed `D` (incorrect entitlementMode), `A` (legacy-only Plan
 - **Fix:** Tenant Profile now loads the canonical page-entitlement catalog, resolves access from the tenant's contracted published plan/version snapshot, and renders the registry's labels, keys, groups, active/locked states, and counts. PAGE_LEVEL uses exact selected keys plus universal essentials; LEGACY_MODULES uses the existing compatibility expansion adapter. No tenant snapshot or billing data is changed.
 - **Modified files:** `frontend/src/features/tenants/TenantDetailPage.tsx`; `frontend/src/domain/constants/legacyPageExpansion.ts`; `frontend/src/test/tenantEntitlementDisplay.test.ts`.
 - **Verification:** Focused PAGE_LEVEL/LEGACY_MODULES/count tests **PASS (3/3)**; TypeScript **PASS**; production build **PASS**. Browser QA remains Antigravity-owned.
+
+## TENANT ENTITLEMENT COUNT ACCURACY (DECEMBER 28, 2026)
+
+- **Investigation:** The contract selector already enforced exact `contractPlanVersionId` matching; the discrepancy was presentation-only. The tab still counted legacy `allowedModules` against `/20`, while the canonical cards used effective registry keys.
+- **Fix:** Replaced the tab counter with `effectivePageCount / registryCount`; added selected-key, effective-page, locked-page, and entitlement-mode source indicators. Registry loading no longer displays an unsupported `0/51` value. The displayed keys continue to come only from the tenant-specific contract version.
+- **Universal essentials:** PAGE_LEVEL and LEGACY_MODULES resolution now both preserve registry universal entries; LEGACY_MODULES still expands only through the existing explicit compatibility map.
+- **Modified files:** `frontend/src/features/tenants/TenantDetailPage.tsx`; `frontend/src/test/tenantEntitlementDisplay.test.ts`.
+- **Verification:** Focused tests **PASS (4/4)**; TypeScript **PASS**; production build **PASS**. No browser QA or data changes performed.
+
+## SAAS-TO-OPERATIONAL PLAN ENTITLEMENT SYNC FIX (DECEMBER 28, 2026)
+
+- **Root cause:** The immediate plan-change outbox event sent only legacy `allowedModules`. It omitted the target published snapshot's `entitlementMode`, `pageEntitlementKeys`, `registryVersion`, and deterministic sync version. Operational `applyLifecycle()` therefore preserved the previous PAGE_LEVEL keys and the salon continued using old access.
+- **Fix:** Plan-change events now include canonical mode, exact target page keys, registry version, target period dates, and the updated subscription version. The existing signed outbox delivery, tenant mapping, retry, idempotency, Operational RBAC, and backend entitlement enforcement remain unchanged.
+- **Files changed:** `backend/src/modules/subscriptions/subscriptions.service.ts`; consolidated development audit.
+- **Verification:** SaaS backend build **PASS**; SaaS integration delivery/boundary tests **PASS (8/8)**; Operational backend build **PASS**; Operational page-entitlement/integration tests **PASS (14/14)**. No plan change, invoice, payment, ledger, or browser QA action performed.

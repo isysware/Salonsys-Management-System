@@ -1594,6 +1594,12 @@ export async function createOrExecutePlanChange(
           planCode: input.targetPlanCode,
           planVersionId: targetVersion.id,
           allowedModules: targetFeatures,
+          entitlementMode: targetVersion.entitlementMode,
+          registryVersion: targetVersion.registryVersion,
+          pageEntitlementKeys: targetVersion.pageEntitlementKeys ?? [],
+          syncVersion: updatedSub.version,
+          periodStart: freshPeriod.periodStart,
+          periodEnd: freshPeriod.periodEnd,
           step4BillingDependency: preview.step4BillingDependency,
           subscriptionStatus: sub.status,
           quotas: {

@@ -399,7 +399,7 @@ export const TenantDetailPage: React.FC = () => {
           <Sparkles className="w-3.5 h-3.5" />
           <span>Subscription & Contract</span>
           <span className="px-1.5 py-0.2 rounded-md bg-white/20 text-[10px] font-mono">
-            {contractedFeatures.length}/20
+            {pageRegistry.length ? `${includedPageCount}/${pageRegistry.length}` : '—'}
           </span>
         </button>
 
@@ -958,8 +958,15 @@ export const TenantDetailPage: React.FC = () => {
                 </p>
               </div>
               <div className="px-3 py-1 rounded-xl bg-[#9D2558]/10 text-[#9D2558] text-xs font-bold shrink-0 self-start sm:self-center">
-                {includedPageCount} of {pageRegistry.length || 51} Active
+                {pageRegistry.length ? `${includedPageCount} / ${pageRegistry.length} Effective` : 'Loading registry…'}
               </div>
+            </div>
+
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-500">
+              <span>Selected plan keys: {contractedVersion?.entitlementMode === 'PAGE_LEVEL' ? (contractedVersion.pageEntitlementKeys?.length ?? 0) : contractedFeatures.length}</span>
+              <span>Effective pages: {pageRegistry.length ? includedPageCount : '—'}</span>
+              <span>Locked pages: {pageRegistry.length ? pageRegistry.length - includedPageCount : '—'}</span>
+              <span>Source: {contractedVersion?.entitlementMode ?? 'UNKNOWN'} contract snapshot</span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
