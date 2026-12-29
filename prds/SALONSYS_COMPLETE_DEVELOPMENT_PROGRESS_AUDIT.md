@@ -86,6 +86,102 @@ The **Backend (Steps 1–4)** is **80% complete** and production-oriented with *
 
 ---
 
+## 17. Complete Pre-Integration Audit — Authentication, Logout & Nodemailer (2026-12-29)
+
+### A. Executive Summary
+
+This is a read-only pre-integration audit of both applications before Namecheap SMTP configuration. No source-code fix, SMTP credential change, browser QA, financial transaction, or development/production database mutation was performed.
+
+| Area | Status | Evidence-based conclusion |
+|---|---|---|
+| SaaS Platform | **CODE-READY WITH FIXES** | Auth/session backend is strong and verified by isolated live PostgreSQL tests. Frontend direct-route protection exists. Browser logout/reopen behavior was not tested by instruction. Hosting/domains and external operational sync remain deferred/simulated. |
+| Operational Salon | **CODE-READY WITH FIXES** | Refresh-token rotation/revocation, tenant checks, entitlement checks, route checks, and backend authorization are implemented. Operational frontend test command is blocked by Windows `uv_os_get_passwd ENOMEM`. |
+| Nodemailer | **IMPLEMENTED, NOT DEPLOYMENT-READY** | Templates, SMTP transport, bounded retry, deduplication, and failure isolation exist in SaaS. SMTP is intentionally disabled locally because credentials are absent. No durable worker/cron execution was found for the expiry sweep. |
+| Overall | **NOT READY** | Safe for continued integration work, but not ready for production/Namecheap sign-off until P0 auth verification, durable email delivery, production secrets/CORS, and deployment/runtime checks are completed. |
+
+### B. Logout Investigation
+
+#### SaaS Platform
+
+Static and automated evidence indicates logout is designed to revoke the current server-side session, not merely clear the browser UI:
+
+- `backend/src/modules/auth/auth.controller.ts:187-195` calls `logoutCurrentSession(...)` and clears access, refresh, and CSRF cookies.
+- `backend/src/modules/auth/auth.service.ts:375-399` marks the current `AuthSession.revokedAt` and records `USER_LOGOUT`.
+- `backend/src/modules/auth/auth.middleware.ts:79-86` rejects missing, revoked, or expired sessions on every protected request.
+- `frontend/src/context/AuthContext.tsx` clears the user and in-memory access token in `logout()`; `frontend/src/api/auth.ts` also clears the access token in `finally`.
+- `frontend/src/App.tsx:44-57` renders `LoginPage` when `isAuthenticated` is false, and all application routes are nested under that authenticated gate.
+
+The isolated live DB suite directly verified authentication rejection paths, including revoked sessions, expired sessions, refresh-token reuse detection, and rate limiting. Therefore, the suspected “logout leaves a valid backend session” vulnerability is **not confirmed** for the SaaS backend.
+
+The remaining unverified part is the exact browser sequence “logout → manually reopen protected URL → page refresh/back-forward.” It was intentionally not run because live browser QA is out of scope for this phase. Cached UI or browser history may still visually show a previously rendered page, but that would not prove authenticated API access.
+
+#### Operational Salon
+
+- `backend/src/modules/auth/auth.routes.js:11-18` exposes `/refresh` and `/logout`; protected `/me` and password-change routes use `authenticate`.
+- `backend/src/modules/auth/auth.service.js:265-305` verifies and rotates refresh tokens against the database.
+- `backend/src/modules/auth/auth.service.js:307-315` revokes the refresh-token row on logout.
+- `frontend/src/services/http/httpAuthService.ts:104-139` restores only through the refresh cookie or a valid in-memory access token; failed restore clears session state.
+- `frontend/src/services/http/httpAuthService.ts:157-166` revokes server refresh state, clears browser-scoped state/cache, and sets the current session to `null`.
+- `frontend/src/app/AppRouter.tsx:64-103` waits for auth initialization, renders login when `!user || !session`, and applies role/entitlement route checks before dashboard content.
+
+The backend and frontend design therefore rejects a direct protected navigation after logout once the app initializes. The exact browser scenario remains **NOT TESTED**, so a browser-history rendering artifact cannot be ruled out from static inspection alone. The Operational backend test suite passed its auth, tenant, entitlement, and authorization coverage; it did not constitute browser QA.
+
+#### Exact suspected root cause
+
+No confirmed root cause of unauthorized dashboard access was found. The most plausible explanation, if the symptom is observed during manual QA, is cached/history UI rendering or a stale in-memory SPA view before the auth initialization completes—not an accepted revoked refresh token. A separate browser/network trace is required to distinguish those cases.
+
+#### Security impact and required fixes
+
+There is no evidence here of a confirmed logout bypass. Required follow-up is nevertheless P0: perform the prescribed browser test, inspect network responses after logout, verify `/auth/me` and one protected business API return `401`, verify refresh returns `401`, and verify back/forward does not expose live protected data. Add regression coverage for both applications before production sign-off.
+
+### C. Findings Table
+
+| ID | Severity | Application / Module | Evidence | Recommended fix |
+|---|---|---|---|---|
+| AUTH-01 | HIGH | Both / browser auth lifecycle | Browser logout → direct URL → refresh/back-forward was not tested in this phase. | Run Antigravity browser QA with network assertions; add automated regression coverage for logout, direct navigation, refresh, tabs, and back/forward. |
+| AUTH-02 | MEDIUM | Operational / refresh fallback | `httpAuthService.ts:104-139` attempts refresh, then falls back to an in-memory access token. This is secure when memory is cleared, but behavior needs browser verification across tabs. | Verify cross-tab logout propagation and clear other-tab session state, if product requires immediate multi-tab logout. |
+| AUTH-03 | MEDIUM | SaaS / route coverage | `App.tsx:44-57` provides the global auth gate, but browser cache/history behavior is unverified. | Confirm protected API calls remain `401` after logout and add cache-control/history regression checks where needed. |
+| EMAIL-01 | HIGH | SaaS / Nodemailer scheduler | `emailNotification.service.ts` contains `runSubscriptionExpiryReminderSweep`, but no durable cron/worker invocation was found in `server.ts` or runtime configuration. | Run the sweep from a durable scheduler/worker with locking, monitoring, and restart recovery. |
+| EMAIL-02 | HIGH | SaaS / delivery persistence | Deduplication uses process-local `sentEventKeys` Map; the `prisma` argument is not used to persist delivery records in the inspected service. Process restart/multi-instance deduplication is therefore not durable. | Persist notification state/idempotency in PostgreSQL with unique `(tenantId,eventKey)` and retry status. |
+| EMAIL-03 | MEDIUM | SaaS / SMTP production config | `.env.example` defines SMTP variables, but local `.env` has no configured SMTP credentials; transport safely returns pending/disabled. | Configure Namecheap SMTP only in deployment secret storage; verify TLS/port/from-domain and never commit credentials. |
+| EMAIL-04 | LOW | SaaS / notification coverage | Five templates and retry/error sanitization are covered by `emailNotification.test.ts`; real SMTP delivery is not tested. | Use a sandbox/mock SMTP server and add transport verification without sending real user email. |
+| TEST-01 | MEDIUM | SaaS frontend / tests | `568/569` passed; one `PlanChangeModal` DOM assertion failed because expected copy no longer matches rendered copy. | Update the stale test or restore the intended contract in a separate approved fix batch. |
+| TEST-02 | MEDIUM | Operational frontend / tests | `npm test` failed before tests due Windows `uv_os_get_passwd returned ENOMEM`; same environment issue also affected one backend dev start. | Re-run in a stable Node/process environment after releasing memory; do not treat this as a product defect. |
+| PROD-01 | HIGH | Both / deployment | Live browser E2E, production deployment, real SMTP, Namecheap DNS/SSL, and multi-instance worker behavior were not tested. | Complete deployment rehearsal and Antigravity browser phase before production sign-off. |
+| PROD-02 | HIGH | SaaS / product scope | Hosting/domains and external SalonSys synchronization remain deferred/simulated in the existing audit and source scan. | Implement and verify real domain/DNS/provider APIs and durable SaaS→Operational outbox delivery before claiming integration complete. |
+
+### D. Verification
+
+- SaaS frontend TypeScript lint: **PASS**.
+- SaaS frontend production build: **PASS** (`2012` modules transformed).
+- SaaS frontend tests: **568/569 passed**, one stale `PlanChangeModal` DOM assertion failed.
+- SaaS backend TypeScript lint/build: **PASS**.
+- SaaS backend live/isolated PostgreSQL tests: **60/60 passed across 15 files**; auth suite verified revoked sessions, refresh rotation/reuse, expiry, RBAC, and rate limiting.
+- Operational frontend TypeScript lint/build: **PASS**.
+- Operational frontend tests: **BLOCKED** by Windows `uv_os_get_passwd ENOMEM` before test execution.
+- Operational backend syntax build: **PASS**; lint script is only `echo 'No linter configured'`.
+- Operational backend tests: **37 passed, 23 skipped** across 9 files.
+- Database mutation: **No manual mutation performed**. Automated isolated test suites used their own test setup and were not treated as production verification.
+- Browser QA: **NOT TESTED**, as explicitly required.
+- Real SMTP/Namecheap: **NOT TESTED**; no credentials changed and no email sent.
+
+### E. Prioritized Fix Plan
+
+1. **P0 Auth regression batch:** browser logout/direct URL/network test for both apps; add API assertions for `401` after logout, refresh-token invalidation, page refresh, history, and multi-tab behavior.
+2. **P0 Email reliability batch:** move notification dedupe/status to PostgreSQL, implement durable scheduler/worker, add retry locking and operational metrics.
+3. **P1 Production security batch:** set unique production JWT secrets, exact CORS origins, secure cookie policy, secret redaction review, and deployment environment validation.
+4. **P1 Test-health batch:** resolve the single SaaS frontend stale assertion and re-run Operational frontend tests in a non-ENOMEM environment.
+5. **P1 Integration batch:** complete real SaaS→Operational outbox synchronization and prove tenant, entitlement, suspension/reactivation, and subdomain lifecycle behavior.
+6. **P2 Namecheap deployment batch:** configure SMTP secrets only after the above; verify Namecheap SMTP TLS, sender identity, DNS/SPF/DKIM/DMARC, and failure isolation using a sandbox recipient.
+
+### F. Final Verdict
+
+**NOT READY** for production or Namecheap integration sign-off.
+
+The authentication implementation is substantially sound and backend-tested; no logout vulnerability is confirmed by this read-only audit. The verdict remains NOT READY because the required browser logout scenario is untested, email delivery is not durable/scheduled for production, one frontend test is failing, Operational frontend tests are environment-blocked, and external hosting/domain/sync work is incomplete.
+
+---
+
 ## 7. Implementation Delta — Portal Users & RBAC (2026-12-08)
 
 - **Updated `frontend/src/api/rbac.ts`:** Added `assignRole`, `activateUser`, `deactivateUser`, `reissueInvitation`, `updateRolePermissions`, and `resetRolePermissions` matching `backend/src/modules/users/users.routes.ts` and `backend/src/modules/rbac/rbac.routes.ts`.
@@ -3862,3 +3958,97 @@ Classification: confirmed `D` (incorrect entitlementMode), `A` (legacy-only Plan
 - **Fix:** Plan-change events now include canonical mode, exact target page keys, registry version, target period dates, and the updated subscription version. The existing signed outbox delivery, tenant mapping, retry, idempotency, Operational RBAC, and backend entitlement enforcement remain unchanged.
 - **Files changed:** `backend/src/modules/subscriptions/subscriptions.service.ts`; consolidated development audit.
 - **Verification:** SaaS backend build **PASS**; SaaS integration delivery/boundary tests **PASS (8/8)**; Operational backend build **PASS**; Operational page-entitlement/integration tests **PASS (14/14)**. No plan change, invoice, payment, ledger, or browser QA action performed.
+
+## 18. P0 Operational Logout Security Fix (2026-12-29)
+
+- **Root cause:** `backend/src/modules/auth/auth.service.js` used the tenant-scoped Prisma client for `logout()`. Since `/auth/logout` is intentionally public and has no `AsyncLocalStorage` tenant context, the Prisma proxy threw `TENANT_REQUIRED` before the refresh-token hash could be revoked.
+- **Backend fix:** `logout()` now uses `basePrisma.refreshToken.updateMany()` with the SHA-256 hash and `revokedAt: null` predicate. This is limited to the credential being revoked and does not weaken tenant-scoped business APIs.
+- **Cookie/error behavior:** `logoutController` clears `refreshToken` in a `finally` block using the same cookie options/path. Missing, expired, revoked, and repeated logout are idempotent. A database failure still propagates as an error; the endpoint does not claim secure logout succeeded.
+- **Frontend fix:** `httpAuthService.logout()` always clears local access token, session storage, cache, branch state, and session listeners, but rethrows a server failure so the UI can show that server-side revocation is unconfirmed. `AuthContext.logout()` mirrors local cleanup even when the request fails.
+- **Focused regression:** Added isolated `tenantIsolation.test.js` coverage for logout without tenant context, refresh rejection after logout, cookie clearing, missing cookie, and repeated logout. Existing refresh rotation and protected tenant-scope tests remain unchanged.
+- **Verification:** Operational backend build/syntax **PASS**; backend suite **37 passed, 24 skipped** (isolated logout test is included but skipped unless the isolated DB runner/environment is enabled); Operational frontend TypeScript lint **PASS**; frontend production build **PASS**. No browser QA, billing, subscription, entitlement, SMTP, or Namecheap changes performed.
+- **Status:** **PARTIAL PASS** pending Antigravity live browser re-test of logout → dashboard URL → refresh and confirmation that `/auth/refresh` returns `401` after logout.
+
+## 19. Final Multi-Tab Logout UI Security Fix (2026-12-29)
+
+- **Root cause:** `frontend/src/services/http/httpAuthService.ts` treated a failed refresh-cookie restoration as recoverable by falling back to the tab's still-unexpired `sessionStorage` access token and `/auth/me`. After Tab A revoked the refresh token, Tab B could therefore rebuild `currentSession` and render the POS shell even though `/auth/refresh` returned `401`.
+- **Fix:** Page-load restoration is now fail-closed: refresh is the only authoritative restoration path. A failed refresh clears the access token, session-scoped browser state, API cache, and current session; no stale access-token fallback is allowed.
+- **Cross-tab propagation:** Added `BroadcastChannel('salonos-auth')` logout events with a `storage` event fallback. Any tab receiving the logout signal immediately clears its session, access token, cache, branch state, and session-scoped data without requiring reload.
+- **Protected shell behavior:** `AuthContext` receives the cleared session through the existing session listener; `AppRouter` therefore remains behind `isLoading` and `!user || !session` gates and renders `LoginPage`, never POS/dashboard content, after failed restoration.
+- **Sensitive data handling:** Existing API cache partitioning is explicitly cleared on remote logout and failed restoration; no business data is persisted as an authentication fallback.
+- **Files changed:** `Salon SAAS Final Software/frontend/src/services/http/httpAuthService.ts` only. No backend, billing, subscription, entitlement, POS business logic, SMTP, or Namecheap files changed.
+- **Verification:** Operational frontend TypeScript lint **PASS**; production build **PASS** (`2096` modules). Backend was unchanged and not rerun. Browser QA intentionally not performed; Antigravity owns live multi-tab verification.
+- **Focused coverage status:** The implementation covers refresh failure, initialization fail-closed behavior, cross-tab logout signal, login-after-logout cleanup, and protected-shell gating through the production auth path. A live browser multi-tab regression remains required to validate browser-specific BroadcastChannel/storage behavior.
+- **Status:** **PARTIAL PASS** pending Antigravity re-test of Tab A logout while Tab B is on `/pos`, followed by reload/navigation and confirmation that Tab B shows login with no protected API access.
+
+## 20. AUTOMATIC SUBDOMAIN & NAMECHEAP DEPLOYMENT READINESS AUDIT (2026-12-29)
+
+### Executive result
+
+**Critical question:** If both applications are deployed once and a salon is onboarded, will `gulberg.salonsys.com` automatically open the correct salon application without additional work?
+
+**Answer: PARTIALLY.** The application has a real shared-database tenant model, SaaS onboarding records, signed/idempotent outbox delivery, an Operational integration receiver, and tenant-scoped authorization. It does **not** currently demonstrate a complete production `salonsys.com` domain path: no Namecheap/Webuzo API or DNS automation was found, wildcard DNS/SSL/reverse-proxy configuration is external infrastructure, and the code still contains a provisioning default of `${slug}.salonsys.pk` rather than the requested `.salonsys.com`. The exact hostname-to-tenant behavior therefore requires infrastructure configuration plus an explicit domain/mapping decision and deployment verification.
+
+### Current architecture and exact flow
+
+1. SaaS onboarding validates a slug with `SLUG_REGEX`, checks `Tenant.slug` uniqueness, creates the tenant, owner, branch, subscription, invoice/ledger records, `ExternalAppTenantMapping`, and `TenantOnboardingState` in one transaction. The onboarding status starts as `PENDING_PROVISIONING`.
+2. The same transaction enqueues a canonical `tenant.provisioned` transactional outbox event containing the SaaS tenant identity, slug, owner, plan/subscription data, branch and entitlement information. Idempotency and retry paths exist; retry reuses the canonical event to avoid duplicate Operational tenants.
+3. SaaS delivery sends the event over signed HTTP to `OPERATIONAL_INTEGRATION_URL` with a bearer integration token, contract version, timeout, delivery log, retry status and idempotency key. A successful acknowledgement containing Operational tenant/branch/owner IDs updates the mapping and marks onboarding `PROVISIONED`.
+4. Operational validates the integration token, contract version and HMAC signature. Its receiver upserts the tenant by `platformTenantId`, creates/reuses the default branch and owner, upserts entitlements, applies subscription status and records event receipts for idempotency/stale-event protection.
+5. Operational frontend derives a tenant slug from the hostname and sends it to `/auth/tenant-context` and login as `tenantSlug`/`X-Tenant-Slug`. Operational backend resolves an explicit slug against `Tenant.slug`; for non-localhost hosts it also checks an exact `Tenant.customDomain` match. Authenticated requests enforce JWT tenant ID, host tenant consistency when a custom-domain match exists, tenant-scoped Prisma access, RBAC and subscription/entitlement restrictions.
+
+### What is implemented versus not implemented
+
+- **Implemented:** SaaS tenant/owner/subscription provisioning; slug format and duplicate validation; onboarding status and retry; signed service integration; Operational tenant/branch/owner upsert; entitlement/subscription synchronization; integration idempotency; shared Operational database tenant scoping; backend authorization and fail-closed tenant context.
+- **Partially implemented:** URL tenant extraction and custom-domain lookup. The frontend can extract `gulberg` from a multi-label host, but backend hostname resolution is exact `customDomain` lookup and there is no confirmed automatic assignment of `gulberg.salonsys.com` during onboarding.
+- **Not implemented/verified:** Namecheap DNS API, Webuzo API, automatic DNS record creation, automatic wildcard SSL issuance, production reverse-proxy routing, production process management, and a verified `salonsys.com` environment configuration. Infrastructure UI/adapters in the SaaS frontend are not evidence of live Namecheap/Webuzo provisioning.
+- **Important default mismatch:** `provisioning.helper.ts` creates the SaaS domain value as `${slug}.salonsys.pk`; this is not the requested `${slug}.salonsys.com` and must not be treated as production domain support.
+
+### Shared database and isolation confirmation
+
+SaaS and Operational are separate logical PostgreSQL applications/databases. Operational is designed as one shared database for all salons, with tenant IDs on tenant-owned records and a tenant-scoped Prisma proxy that fails closed without context and applies tenant ownership filters. Authentication additionally verifies the JWT tenant ID against the user, checks requested slug/host consistency, and applies subscription/RBAC/entitlement guards. No database-per-salon provisioning is required by the inspected architecture. This audit did not mutate or query production financial data.
+
+The isolation design is present in code, but production confidence still depends on deployment configuration: the operational API must not be exposed through a proxy that strips host context or permits arbitrary tenant headers to override authenticated tenant identity. A client-provided slug is used for tenant selection only during public context/login; authenticated business APIs continue to validate JWT tenant identity and tenant scope.
+
+### Namecheap/Webuzo requirements
+
+For one shared deployment with future salons requiring no per-salon hosting or DNS work, configure once:
+
+- `salonsys.com` DNS for the SaaS frontend/API as required by the deployment topology.
+- A wildcard record `*.salonsys.com` pointing to the Operational frontend/reverse proxy (plus the apex record if the operational app is also reachable at the apex).
+- A wildcard TLS certificate covering `*.salonsys.com` and the apex where needed.
+- Reverse proxy rules routing all wildcard hosts to the single Operational frontend and `/api` requests to the Operational backend, while preserving the original `Host` header.
+- Separate production process/service definitions for SaaS frontend, SaaS API, Operational frontend, Operational API, and a PostgreSQL service or managed PostgreSQL endpoint.
+- Production environment values for SaaS/Operational database URLs, public URLs, `OPERATIONAL_INTEGRATION_ENABLED`, `OPERATIONAL_INTEGRATION_URL`, shared integration token/contract settings, cookie/CORS origins, JWT secrets, and the canonical base domain.
+- HTTPS-only secure cookies, exact production CORS allowlists, health checks, logs/metrics, restart policy and backup/restore procedures.
+
+Wildcard DNS means each new slug resolves without creating an individual DNS record. It does not by itself create a tenant record, guarantee tenant resolution, issue SSL, or configure the reverse proxy; those are separate requirements.
+
+### Gap analysis
+
+| Component | Implemented | Verified | Missing work | Priority |
+|---|---|---|---|---|
+| Salon onboarding | Real transactional tenant/owner/branch/subscription creation | Static code evidence; no live browser QA | Production integration run and operational acknowledgement | HIGH |
+| Slug generation | Regex, lowercase normalization, duplicate check | Static code evidence | Reserved-name policy and canonical production-domain rule should be explicit | MEDIUM |
+| Operational provisioning | Signed HTTP receiver and tenant upsert | Static code/tests referenced; live deployment not verified | Configure production URL/token and verify end-to-end delivery | HIGH |
+| Subdomain value | Frontend hostname slug extraction; mock/default domain fields | Static code evidence | Replace `.salonsys.pk` default and persist/resolve canonical `.salonsys.com` mapping | HIGH |
+| Wildcard DNS | None in application code | Not verified | Configure `*.salonsys.com` in Namecheap DNS | CRITICAL |
+| Wildcard SSL | None in application code | Not verified | Issue/install wildcard certificate and renewals | CRITICAL |
+| Hostname tenant resolution | Exact custom-domain lookup plus slug header/context flow | Static code evidence | Define and test wildcard slug-to-tenant resolution while preserving host/header anti-spoofing | HIGH |
+| Shared database isolation | Tenant-scoped Prisma and auth/RBAC guards | Static code evidence; no production penetration test | Run focused cross-tenant authorization tests against deployment | HIGH |
+| Plan synchronization | Signed lifecycle outbox and Operational entitlement upsert | Static code and prior focused tests | Verify production worker/retry operation and suspension/reactivation | HIGH |
+| Subscription enforcement | Operational session/entitlement checks | Static code evidence | Verify expiry behavior through deployed host flow | HIGH |
+| Error/retry recovery | Outbox delivery logs, idempotency and onboarding retry | Static code evidence | Alerting/dead-letter/manual reconciliation procedure | MEDIUM |
+| Deployment configuration | Local ports and environment validation exist | Local/static only | VPS/Webuzo services, proxy, CORS, cookies, secrets, health checks and backups | CRITICAL |
+
+### Minimal implementation batches
+
+1. **Canonical domain batch:** set one production base-domain configuration, change the onboarding domain projection to `.salonsys.com`, define reserved slugs, and make provisioning persist the canonical host/mapping consistently.
+2. **Tenant host-resolution batch:** implement/test the chosen wildcard strategy (slug extraction or stored exact custom domain), preserve authenticated JWT tenant checks, and reject unknown/inactive hosts safely.
+3. **Infrastructure batch:** configure Namecheap wildcard DNS, Webuzo/reverse proxy, wildcard TLS, preserved `Host`, frontend/API routing, CORS and secure-cookie origins.
+4. **Production integration batch:** configure signed SaaS-to-Operational delivery, run isolated onboarding/provisioning/retry/idempotency tests, and add monitoring/reconciliation for failed outbox events.
+5. **Deployment security batch:** verify cross-tenant API denial, subscription expiry/suspension, unknown subdomain handling, backups, process restarts and secret/log hygiene. Live browser QA remains separate and was not performed here.
+
+### Final verdict
+
+**PARTIALLY READY** for the application-level shared-tenant architecture. **NOT READY** for the complete automatic `gulberg.salonsys.com` production workflow until the canonical `.salonsys.com` mapping, wildcard DNS/SSL, reverse proxy, production environment, and end-to-end integration are configured and verified.
