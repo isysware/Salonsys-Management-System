@@ -1,6 +1,7 @@
 import type { Request, Response, NextFunction } from 'express';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { FeatureKey, type PrismaClient } from '@prisma/client';
 import { z } from 'zod';
 import { UnauthorizedError } from '../../lib/errors.js';
@@ -109,7 +110,7 @@ export function createPlansController(prisma: PrismaClient) {
   return {
     getPageEntitlementRegistry: async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
       try {
-        const registryPath = path.resolve(process.cwd(), '..', '..', 'page-entitlement-registry.json');
+        const registryPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../page-entitlement-registry.json');
         const registry = JSON.parse(await readFile(registryPath, 'utf8'));
         res.status(200).json({ success: true, data: registry });
       } catch (error) {

@@ -1,6 +1,6 @@
 import { databaseName } from '../../config/databaseTarget.js';
 
-export type IntegrationEnvironment = 'QA' | 'DEVELOPMENT' | 'PRODUCTION';
+export type IntegrationEnvironment = 'QA' | 'STAGING' | 'DEVELOPMENT' | 'PRODUCTION';
 
 export interface IntegrationBoundaryInput {
   environment?: string;
@@ -21,7 +21,7 @@ function normalizeOrigin(value: string): string {
 
 export function assertIntegrationBoundary(input: IntegrationBoundaryInput): IntegrationEnvironment {
   const environment = input.environment?.trim().toUpperCase() as IntegrationEnvironment | undefined;
-  if (!environment || !['QA', 'DEVELOPMENT', 'PRODUCTION'].includes(environment)) {
+  if (!environment || !['QA', 'STAGING', 'DEVELOPMENT', 'PRODUCTION'].includes(environment)) {
     throw new Error('Integration environment is not explicitly configured.');
   }
   if (!input.expectedDatabase?.trim()) {
@@ -57,6 +57,9 @@ export function assertIntegrationBoundary(input: IntegrationBoundaryInput): Inte
     throw new Error('Development integration requires the development SaaS database.');
   }
 
+  if (environment === 'STAGING' && input.expectedDatabase.trim().toUpperCase().includes('QA')) {
+    throw new Error('Staging integration cannot use the isolated QA database mode.');
+  }
+
   return environment;
 }
-

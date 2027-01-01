@@ -8,6 +8,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { usePlatformStore } from '../../store/PlatformStore';
 import { plansApi } from '../../api/domain';
+import { uuidV4 } from '../../lib/uuid';
 import { useAuth } from '../../context/AuthContext';
 import {
   selectPlans,
@@ -429,7 +430,7 @@ const CreatePlanPanel: React.FC<{ onClose: () => void; modules: FeatureModuleInf
         registryVersion: form.registryVersion,
         pageEntitlementKeys: form.pageEntitlementKeys,
       };
-      if (publishImmediately) await plansApi.createAndPublish(payload, `plan-create-publish:${crypto.randomUUID()}`);
+      if (publishImmediately) await plansApi.createAndPublish(payload, `plan-create-publish:${uuidV4()}`);
       else await plansApi.create(payload);
       window.location.reload();
     } catch (e) { setError(e instanceof Error ? e.message : 'Unable to create plan.'); setSaving(false); }
@@ -453,7 +454,7 @@ const CreatePlanPanel: React.FC<{ onClose: () => void; modules: FeatureModuleInf
         <div className="grid grid-cols-2 gap-3">{([['monthlyPricePkr','Monthly Price (PKR)'],['annualPricePkr','Annual Price (PKR)'],['setupFeePkr','One-Time Setup Fee (PKR)'],['extraBranchPkr','Additional Branch Fee (PKR)'],['includedBranches','Included branches'],['maxBranches','Max branches'],['maxStaff','Max staff'],['maxDevices','Max devices']] as const).map(([key,label]) => <label key={key} className="text-xs font-semibold text-slate-600">{label}<input type="number" min="0" step={['monthlyPricePkr','annualPricePkr','setupFeePkr','extraBranchPkr'].includes(key) ? '0.01' : '1'} value={form[key]} onChange={e => setForm({...form, [key]: ['monthlyPricePkr','annualPricePkr','setupFeePkr','extraBranchPkr'].includes(key) ? e.target.value : Number(e.target.value)})} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"/></label>)}</div>
         <PageEntitlementSelector entries={pageRegistry} selectedKeys={form.pageEntitlementKeys} onChange={keys => setForm({...form, pageEntitlementKeys: keys})} />
         {error && <div className="rounded-lg bg-rose-50 text-rose-700 px-3 py-2 text-xs">{error}</div>}
-        <div className="grid grid-cols-2 gap-3"><button disabled={saving} onClick={() => void submit(true)} className="rounded-lg bg-[#9D2558] text-white py-2.5 text-sm font-semibold disabled:opacity-50">{saving ? 'Working...' : 'Create &amp; Publish Plan'}</button><button disabled={saving} onClick={() => void submit(false)} className="rounded-lg border border-slate-300 text-slate-700 py-2.5 text-sm font-semibold disabled:opacity-50">Save as Draft</button></div>
+        <div className="grid grid-cols-2 gap-3"><button disabled={saving} onClick={() => void submit(true)} className="rounded-lg bg-[#9D2558] text-white py-2.5 text-sm font-semibold disabled:opacity-50">{saving ? 'Working...' : 'Create & Publish Plan'}</button><button disabled={saving} onClick={() => void submit(false)} className="rounded-lg border border-slate-300 text-slate-700 py-2.5 text-sm font-semibold disabled:opacity-50">Save as Draft</button></div>
       </div>
     </div>
   </div>;

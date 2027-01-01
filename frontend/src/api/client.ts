@@ -20,10 +20,48 @@ export class ApiError extends Error {
   }
 }
 
-export const API_BASE_URL = (
+const configuredApiUrl = String(
   (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_API_BASE_URL ||
-  ''
-).replace(/\/+$/, '');
+  '',
+).trim();
+
+function normalizeApiOrigin(value: string): string {
+  if (!value) {
+    if (import.meta.env.PROD) {
+      throw new Error('VITE_API_BASE_URL must be set for production builds.');
+    }
+    return '';
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw new Error('VITE_API_BASE_URL must be an absolute HTTP(S) URL.');
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error('VITE_API_BASE_URL must use HTTP or HTTPS.');
+  }
+  if (parsed.username || parsed.password || parsed.search || parsed.hash) {
+    throw new Error('VITE_API_BASE_URL must not contain credentials, query, or hash values.');
+  }
+  const path = parsed.pathname.replace(/\/+$/, '');
+  if (path && !/^\/api\/v1$/i.test(path)) {
+    throw new Error('VITE_API_BASE_URL must be an API origin, optionally ending in /api/v1.');
+  }
+  return `${parsed.origin}`;
+}
+
+export const API_ORIGIN = normalizeApiOrigin(configuredApiUrl);
+export const API_BASE_URL = `${API_ORIGIN}/api/v1`;
+
+export function buildApiUrl(path: string): string {
+  if (/^https?:\/\//i.test(path)) return path;
+  const normalizedPath = `/${path.replace(/^\/+/, '')}`;
+  if (/^\/api\/v1(?:\/|$)/i.test(normalizedPath)) {
+    return `${API_ORIGIN}${normalizedPath}`;
+  }
+  return `${API_BASE_URL}${normalizedPath}`;
+}
 
 let inMemoryAccessToken: string | null = null;
 let refreshPromise: Promise<boolean> | null = null;
@@ -87,7 +125,7 @@ async function performRefresh(): Promise<boolean> {
         headers['X-CSRF-Token'] = csrf;
       }
 
-      const res = await fetch(`${API_BASE_URL}/api/v1/auth/refresh`, {
+      const res = await fetch(buildApiUrl('/api/v1/auth/refresh'), {
         method: 'POST',
         credentials: 'include',
         headers,
@@ -162,7 +200,7 @@ export async function apiRequest<T = unknown>(
     }
   }
 
-  const url = path.startsWith('http') ? path : `${API_BASE_URL}${path.startsWith('/') ? '' : '/'}${path}`;
+  const url = buildApiUrl(path);
 
   try {
     const res = await fetch(url, {

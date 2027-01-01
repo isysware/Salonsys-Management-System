@@ -14,6 +14,8 @@ const EnvSchema = z.object({
     .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
     .default('info'),
   CORS_ORIGINS: z.string().default('http://localhost:3000,http://127.0.0.1:3000'),
+  PUBLIC_BASE_DOMAIN: z.string().trim().min(1).default('localhost'),
+  RESERVED_SUBDOMAINS: z.string().default('www,api,admin,salonsys,demo,salonapi'),
   DATABASE_URL: z
     .string()
     .trim()
@@ -46,6 +48,7 @@ const EnvSchema = z.object({
     .enum(['true', 'false'])
     .optional()
     .transform((v) => (v === undefined ? undefined : v === 'true')),
+  COOKIE_DOMAIN: z.string().trim().min(1).optional(),
   AUTH_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).max(3600000).default(900000),
   AUTH_RATE_LIMIT_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(1000).default(10),
   PASSWORD_RESET_RATE_LIMIT_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(500).default(5),
@@ -65,7 +68,7 @@ const EnvSchema = z.object({
     .transform((v) => v === 'true'),
   OPERATIONAL_INTEGRATION_URL: z.string().trim().url().optional(),
   OPERATIONAL_INTEGRATION_TOKEN: z.string().trim().min(16).optional(),
-  INTEGRATION_ENVIRONMENT: z.enum(['QA', 'DEVELOPMENT', 'PRODUCTION']).optional(),
+  INTEGRATION_ENVIRONMENT: z.enum(['QA', 'STAGING', 'DEVELOPMENT', 'PRODUCTION']).optional(),
   INTEGRATION_EXPECTED_DATABASE: z.string().trim().min(1).optional(),
   INTEGRATION_ALLOWED_DESTINATION_URL: z.string().trim().url().optional(),
   OPERATIONAL_INTEGRATION_TIMEOUT_MS: z.coerce.number().int().min(500).max(60000).default(10000),
@@ -109,6 +112,7 @@ export function parseEnv(rawEnv: Record<string, string | undefined>): AppEnv {
 
   return {
     ...parsed,
+    RESERVED_SUBDOMAINS: parsed.RESERVED_SUBDOMAINS.split(',').map((value) => value.trim().toLowerCase()).filter(Boolean).join(','),
     JWT_ACCESS_SECRET: parsed.JWT_ACCESS_SECRET || ephemeralDevJwtSecret,
     COOKIE_SECURE: parsed.COOKIE_SECURE ?? parsed.NODE_ENV === 'production',
     corsOriginList,

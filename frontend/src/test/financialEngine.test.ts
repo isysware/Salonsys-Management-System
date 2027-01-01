@@ -11025,11 +11025,11 @@ describe('Financial Engine & Domain State Tests', () => {
     );
 
     expect(htmlModal).toContain('Change Subscription Plan');
-    expect(htmlModal).toContain('Select Target Commercial Plan Tier');
-    expect(htmlModal).toContain('Commercial Pricing Comparison');
-    expect(htmlModal).toContain('Effective Timing &amp; Proration');
-    expect(htmlModal).toContain('Zero Setup Fee Invariant');
-    expect(htmlModal).toContain('Simulated Operator:');
+    expect(htmlModal).toContain('Select published target plan');
+    expect(htmlModal).toContain('No other active published plans are available.');
+    expect(htmlModal).toContain('Reason (optional)');
+    expect(htmlModal).toContain('No prorated adjustment or unused-plan credit');
+    expect(htmlModal).toContain('Confirm plan change');
   });
 
   it('361. Plan change audit: Downgrade with an outstanding period invoice offsets the invoice first and prevents unfunded advance deposit', () => {

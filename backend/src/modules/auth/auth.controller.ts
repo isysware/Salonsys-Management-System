@@ -80,6 +80,7 @@ function setAuthCookies(
     sameSite: 'lax',
     maxAge: tokens.expiresInSeconds * 1000,
     path: '/api/v1',
+    ...(env.COOKIE_DOMAIN ? { domain: env.COOKIE_DOMAIN } : {}),
   });
 
   res.cookie(REFRESH_COOKIE_NAME, tokens.refreshToken, {
@@ -88,6 +89,7 @@ function setAuthCookies(
     sameSite: 'lax',
     maxAge: refreshMaxAgeMs,
     path: '/api/v1/auth',
+    ...(env.COOKIE_DOMAIN ? { domain: env.COOKIE_DOMAIN } : {}),
   });
 
   res.cookie(CSRF_COOKIE_NAME, tokens.csrfToken, {
@@ -96,19 +98,21 @@ function setAuthCookies(
     sameSite: 'lax',
     maxAge: refreshMaxAgeMs,
     path: '/',
+    ...(env.COOKIE_DOMAIN ? { domain: env.COOKIE_DOMAIN } : {}),
   });
 }
 
 function clearAuthCookies(res: Response): void {
   const env = getEnv();
-  res.clearCookie(ACCESS_COOKIE_NAME, { path: '/api/v1', secure: env.COOKIE_SECURE, sameSite: 'lax' });
+  res.clearCookie(ACCESS_COOKIE_NAME, { path: '/api/v1', secure: env.COOKIE_SECURE, sameSite: 'lax', ...(env.COOKIE_DOMAIN ? { domain: env.COOKIE_DOMAIN } : {}) });
   res.clearCookie(REFRESH_COOKIE_NAME, {
     path: '/api/v1/auth',
     secure: env.COOKIE_SECURE,
     sameSite: 'lax',
+    ...(env.COOKIE_DOMAIN ? { domain: env.COOKIE_DOMAIN } : {}),
   });
-  res.clearCookie(CSRF_COOKIE_NAME, { path: '/api/v1', secure: env.COOKIE_SECURE, sameSite: 'lax' });
-  res.clearCookie(CSRF_COOKIE_NAME, { path: '/', secure: env.COOKIE_SECURE, sameSite: 'lax' });
+  res.clearCookie(CSRF_COOKIE_NAME, { path: '/api/v1', secure: env.COOKIE_SECURE, sameSite: 'lax', ...(env.COOKIE_DOMAIN ? { domain: env.COOKIE_DOMAIN } : {}) });
+  res.clearCookie(CSRF_COOKIE_NAME, { path: '/', secure: env.COOKIE_SECURE, sameSite: 'lax', ...(env.COOKIE_DOMAIN ? { domain: env.COOKIE_DOMAIN } : {}) });
 }
 
 export function createAuthController(prisma: PrismaClient, hooks?: AuthTokenHooks) {

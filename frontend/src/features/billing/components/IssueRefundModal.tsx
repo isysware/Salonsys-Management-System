@@ -11,6 +11,7 @@
  */
 
 import React, { useState, useEffect, useMemo } from 'react';
+import { uuidV4 } from '../../../lib/uuid';
 import {
   X,
   RotateCcw,
@@ -250,7 +251,7 @@ export function IssueRefundModal({
           paymentId: payment?.id,
           invoiceId: invoice?.id,
         },
-        crypto.randomUUID(),
+        uuidV4(),
       ) as { id?: string; refundNumber?: string } | null;
 
       const refundNumber = res?.refundNumber;

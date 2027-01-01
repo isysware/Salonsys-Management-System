@@ -8,6 +8,7 @@
  */
 
 import React, { useState, useMemo } from 'react';
+import { uuidV4 } from '../../../lib/uuid';
 import {
   X,
   ArrowLeftRight,
@@ -133,7 +134,7 @@ export function TransferFundsModal({
           amountPaisa,
           reason: effectiveReason,
         },
-        crypto.randomUUID(),
+        uuidV4(),
       );
 
       setIsSubmitting(false);

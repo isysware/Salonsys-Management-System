@@ -4052,3 +4052,152 @@ Wildcard DNS means each new slug resolves without creating an individual DNS rec
 ### Final verdict
 
 **PARTIALLY READY** for the application-level shared-tenant architecture. **NOT READY** for the complete automatic `gulberg.salonsys.com` production workflow until the canonical `.salonsys.com` mapping, wildcard DNS/SSL, reverse proxy, production environment, and end-to-end integration are configured and verified.
+
+## 21. CLEAN CODEBASE & STAGING DEPLOYMENT PREPARATION (2026-12-29)
+
+### Scope and cleanup
+
+- No live VPS, HMS, Pharmacy, Namecheap, Webuzo or PostgreSQL environment was accessed or modified.
+- No source documentation, PRDs, historical audits, financial data or migrations were deleted.
+- Local `.env` files, `node_modules`, screenshots, test files, reports, logs and generated development artifacts were excluded from the staging packages. Runtime frontend image assets such as favicons remain because the built applications require them.
+- The existing project build outputs were used only as local packaging inputs; no credentials were copied.
+
+### Application changes
+
+- `salonsys-saas-platform-portal/backend/src/config/env.ts`: added `PUBLIC_BASE_DOMAIN` as environment configuration.
+- `salonsys-saas-platform-portal/backend/src/modules/tenants/provisioning.helper.ts`: tenant domain mapping now uses `${slug}.${PUBLIC_BASE_DOMAIN}` instead of a hardcoded domain.
+- `salonsys-saas-platform-portal/backend/.env.example`: added the canonical-domain placeholder and removed the hardcoded SMTP sender domain.
+- `salonsys-saas-platform-portal/frontend/src/features/tenants/TenantDetailPage.tsx`: owner activation links now resolve relative to the current browser origin instead of hardcoded localhost.
+- `Salon SAAS Final Software/backend/src/config/env.js`: added `OPERATIONAL_BASE_DOMAIN` configuration.
+- `Salon SAAS Final Software/backend/src/modules/auth/auth.service.js`: hostname resolution accepts exactly one valid slug label under the configured base domain, while retaining exact `customDomain` lookup and authenticated tenant checks. Unknown or malformed hosts do not become a tenant.
+
+No billing, subscription, entitlement, financial, SMTP, RBAC or tenant-isolation rules were changed.
+
+### Staging artifacts
+
+Prepared under `deployment/staging/`:
+
+- `packages/saas-frontend/`: built SaaS frontend `dist/` and package manifest.
+- `packages/saas-backend/`: compiled SaaS backend `dist/`, package manifest and Prisma migrations/schema.
+- `packages/operational-frontend/`: built Operational frontend `dist/` and package manifest.
+- `packages/operational-backend/`: Operational backend runtime source, package manifest and Prisma migrations/schema, without test files.
+- `saas-backend.env.example`, `saas-frontend.env.example`, `operational-backend.env.example`, `operational-frontend.env.example`: placeholders only; no staging domain, password, token, URL credential or secret is embedded.
+- `salonsys-saas-backend.service.example` and `salonsys-operational-backend.service.example`: separate systemd templates with configurable user, working directory, environment file and port.
+- `README.md`: minimal package/install boundary and VPS prerequisites.
+
+### Verification
+
+- SaaS backend TypeScript lint: **PASS**.
+- SaaS backend production build: **PASS**.
+- SaaS backend integration safety/delivery tests: **8/8 PASS**.
+- SaaS frontend TypeScript lint: **PASS**.
+- SaaS frontend production build: **PASS**.
+- Operational backend syntax/build: **PASS** (`150` files syntax-verified).
+- Operational backend focused integration and authorization tests: **10/10 PASS**.
+- Operational frontend TypeScript lint: **PASS**.
+- Operational frontend production build: **PASS** (`2096` modules transformed).
+- Package validation: **PASS**; four packages contain no `.env`, `node_modules`, `.git`, logs, screenshots, or test files.
+- Operational frontend test command could not complete because the local Node process failed with `uv_os_get_passwd ... ENOMEM`; this is a local resource limitation, not a reported assertion failure. Browser QA remains Antigravity-owned and was not performed.
+
+### Database migration instructions (do not execute yet)
+
+On the VPS, after reviewing secrets and confirming the target database role/URL, run from each backend package directory:
+
+```bash
+npm ci --omit=dev
+npx prisma generate
+npx prisma migrate deploy
+```
+
+Run the SaaS command with `DATABASE_URL`/`DIRECT_URL` pointing only to `salonsys_platform_stage`, and the Operational command with those variables pointing only to `salonsys_operational_stage`. Never use HMS or Pharmacy database URLs. Do not run `migrate dev`, `db:reset`, seed or destructive commands against staging without explicit approval.
+
+### Remaining VPS configuration and blockers
+
+1. Choose unused backend ports; port `4000` and `4100` are occupied, so ports must be supplied through the environment templates rather than assumed.
+2. Create separate non-root service users/directories and install the two systemd units without changing existing HMS/Pharmacy units.
+3. Configure Apache/Webuzo routing for SaaS frontend/API and Operational wildcard frontend/API, preserving the original `Host` header and HTTPS.
+4. Configure wildcard DNS/SSL once for the selected canonical domain and verify renewal/health checks.
+5. Inject production secrets, PostgreSQL role URLs, CORS origins, cookie/proxy settings and signed SaaS-to-Operational integration values outside the repository.
+6. Run migrations only after target-database review, then perform isolated integration, tenant-resolution and cross-tenant authorization verification. Live browser QA remains separate.
+
+**Preparation verdict:** **READY FOR CONTROLLED STAGING PACKAGING; NOT DEPLOYED.** The remaining blockers are VPS/Webuzo/DNS/SSL configuration, secret injection, target-database migration execution and end-to-end staging verification.
+
+## 22. FINAL WEBUZO DEPLOYMENT ZIP PACKAGES (2026-12-29)
+
+Four clean deployment archives were created in `deployment/staging/zips/`:
+
+- `E:\Salonsys Saas Final Portal\deployment\staging\zips\salonsys-saas-frontend.zip`
+- `E:\Salonsys Saas Final Portal\deployment\staging\zips\salonsys-saas-backend.zip`
+- `E:\Salonsys Saas Final Portal\deployment\staging\zips\salonsys-operational-frontend.zip`
+- `E:\Salonsys Saas Final Portal\deployment\staging\zips\salonsys-operational-backend.zip`
+
+Frontend archives contain only production Vite `dist/` assets and package manifests. Backend archives contain runtime code/build output, package manifests, Prisma schema/migrations, and editable placeholder `.env` files. No local credentials, real URLs, private keys, `.git`, Windows `node_modules`, test fixtures, PRDs/audits, screenshots, logs or backups were included. Backend production dependencies should be installed on Ubuntu with `npm ci --omit=dev`, rather than copying Windows dependencies.
+
+Backend environment files to edit after extraction in Webuzo File Manager:
+
+- `salonsys-saas-backend/.env`: database URL for `salonsys_platform_stage`, configurable unused port, CORS/frontend origin, `PUBLIC_BASE_DOMAIN`, JWT/cookie settings, integration endpoint/token and SMTP placeholders.
+- `salonsys-operational-backend/.env`: database URL for `salonsys_operational_stage`, configurable unused port, CORS/frontend origin, `OPERATIONAL_BASE_DOMAIN`, JWT access/refresh secrets and integration token.
+
+Frontend builds use same-origin `/api/v1` public configuration, so no staging domain was invented or hardcoded into the source. For a different public API origin, set the appropriate `VITE_API_BASE_URL`/`VITE_API_URL` before running the relevant frontend `npm run build`; Vite variables are build-time values. The backend `.env` files are runtime-editable and do not change already-built frontend bundles.
+
+### Post-extraction commands (VPS only; not executed)
+
+```bash
+# In each backend directory, after editing its .env and installing Node 20 dependencies:
+npm ci --omit=dev
+npx prisma generate
+npx prisma migrate deploy
+```
+
+Use only `salonsys_platform_stage` for the SaaS backend and only `salonsys_operational_stage` for the Operational backend. Do not run these commands against HMS or Pharmacy databases. Start each service using its isolated systemd template from `deployment/staging/`, with a free port supplied in `.env`; ports `4000` and `4100` were not used or assumed.
+
+### Final verification
+
+- SaaS backend lint/build: **PASS**.
+- SaaS integration safety/delivery tests: **8/8 PASS**.
+- SaaS frontend lint/build with relative `/api/v1` staging configuration: **PASS**.
+- Operational backend syntax/build: **PASS**; focused integration/authorization tests **10/10 PASS**.
+- Operational frontend lint/build with relative `/api/v1` staging configuration: **PASS** (`2096` modules transformed).
+- ZIP extraction validation: **PASS** for all four archives.
+- Archive exclusion and secret scan: **PASS**; no private keys, credentialed PostgreSQL URLs, `.git`, `node_modules`, test files or local secrets detected.
+- No VPS deployment, database connection/migration, Namecheap/Webuzo change or browser QA was performed.
+
+**Packaging status:** **COMPLETE — READY TO UPLOAD MANUALLY.** Remaining blockers are operator-supplied Webuzo secrets/paths, free port selection, Apache/wildcard DNS/SSL configuration, database migration execution and staging end-to-end verification.
+
+## 23. FINAL STAGING URL REBUILD PACKAGES (2026-12-29)
+
+The four ZIPs in `deployment/staging/zips/` were replaced with final staging URL builds:
+
+- `salonsys-saas-frontend.zip` — API build URL `https://api.salonsys.isywarecloud.com/api/v1`.
+- `salonsys-saas-backend.zip` — `PUBLIC_BASE_DOMAIN=isywarecloud.com`, reserved system slugs and editable integration/CORS placeholders.
+- `salonsys-operational-frontend.zip` — API build URL `https://salonapi.isywarecloud.com/api/v1`.
+- `salonsys-operational-backend.zip` — `OPERATIONAL_BASE_DOMAIN=isywarecloud.com`, editable CORS/integration/JWT/database placeholders.
+
+The SaaS frontend package also includes build-time configuration references for `VITE_OPERATIONAL_APP_URL=https://demo.isywarecloud.com` and `VITE_TENANT_BASE_DOMAIN=isywarecloud.com`. Owner activation links now target the configured Operational app URL, and onboarding tenant-domain labels use the configurable tenant base domain. Future production migration requires only rebuilding the SaaS frontend with the production `VITE_*` values and changing runtime backend environment values; source-code changes are not required.
+
+The SaaS backend now rejects configured reserved slugs (`www`, `api`, `admin`, `salonsys`, `demo`, `salonapi`) before tenant creation. Operational hostname resolution remains server-side and tenant-scoped: a valid single-label slug under `OPERATIONAL_BASE_DOMAIN` resolves to `Tenant.slug`, while JWT tenant identity, RBAC, subscription and Prisma tenant isolation remain enforced. Unrelated subdomains are not changed by application code.
+
+### URL and package verification
+
+- SaaS frontend build/lint with final API URL: **PASS**.
+- Operational frontend build/lint with final API URL: **PASS** (`2096` modules transformed).
+- SaaS backend build/lint and integration tests: **PASS**, 8/8 focused tests.
+- Operational backend build and focused integration/authorization tests: **PASS**, 10/10 focused tests.
+- Final ZIP extraction: **PASS** for all four archives.
+- Archive scan: **PASS**; no `.git`, `node_modules`, tests, logs, backups, private keys or credentialed database URLs.
+- Built-asset URL scan confirmed the staging API values are present in the frontend bundles.
+
+### Remaining Webuzo/DNS requirements
+
+The application packages do not create or verify DNS/SSL. Webuzo/Apache must separately configure:
+
+- `salonsys.isywarecloud.com` → SaaS frontend;
+- `api.salonsys.isywarecloud.com` → SaaS backend;
+- `demo.isywarecloud.com` → shared Operational frontend;
+- `salonapi.isywarecloud.com` → shared Operational backend;
+- wildcard `*.isywarecloud.com` → the shared Operational frontend/reverse proxy, preserving `Host`;
+- wildcard SSL certificate covering the Operational tenant hosts;
+- CORS, secure-cookie and reverse-proxy headers using the exact final origins;
+- separate free backend ports and systemd service paths, without modifying HMS/Pharmacy services.
+
+No VPS, DNS, SSL, Apache, database or browser action was performed. **Final status: ZIP REBUILD COMPLETE; MANUAL WEBUZO/DNS CONFIGURATION AND STAGING QA REMAIN.**

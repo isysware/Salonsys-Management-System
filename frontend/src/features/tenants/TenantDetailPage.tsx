@@ -106,7 +106,14 @@ export const TenantDetailPage: React.FC = () => {
     setActivationBusy(true); setActivationError(null);
     try {
       const result = await tenantsApi.generateOwnerActivation(tenantId);
-      setActivation({ url: `http://localhost:3002${result.activationPath}`, expiresAt: result.expiresAt });
+      const operationalAppUrl = (import.meta.env.VITE_OPERATIONAL_APP_URL || window.location.origin).replace(/\/$/, '');
+      const activationUrl = new URL(result.activationPath, `${operationalAppUrl}/`);
+      // The staging Operational frontend is a shared host. Carry the already
+      // authorized tenant slug so hostname-derived `demo` cannot select the
+      // wrong workspace. Tenant-specific subdomains continue to work because
+      // the Operational frontend gives the explicit query precedence.
+      if (tenant?.slug) activationUrl.searchParams.set('tenant', tenant.slug);
+      setActivation({ url: activationUrl.toString(), expiresAt: result.expiresAt });
     } catch (error) { setActivationError(error instanceof Error ? error.message : 'Activation link could not be generated.'); }
     finally { setActivationBusy(false); }
   };

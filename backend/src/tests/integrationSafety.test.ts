@@ -37,4 +37,14 @@ describe('integration environment boundary', () => {
       allowedDestinationUrl: 'http://127.0.0.1:5000',
     })).toBe('DEVELOPMENT');
   });
+
+  it('allows an explicitly paired staging configuration without QA-only rules', () => {
+    expect(assertIntegrationBoundary({
+      environment: 'STAGING',
+      expectedDatabase: 'salonsys_platform_stage',
+      databaseUrl: 'postgresql://user:password@127.0.0.1:5432/salonsys_platform_stage',
+      destinationUrl: 'https://salonapi.isywarecloud.com',
+      allowedDestinationUrl: 'https://salonapi.isywarecloud.com',
+    })).toBe('STAGING');
+  });
 });

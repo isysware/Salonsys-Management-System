@@ -21,6 +21,7 @@ import { useNavigate } from 'react-router-dom';
 import { usePlatformStore } from '../../../store/PlatformStore';
 import { tenantsApi, plansApi } from '../../../api/domain';
 import { ApiError } from '../../../api/client';
+import { uuidV4 } from '../../../lib/uuid';
 import {
   selectActivePlansForNewSignups,
   selectEffectivePlanVersion,
@@ -106,7 +107,7 @@ export const SalonOnboardingWizard: React.FC = () => {
   const navigate = useNavigate();
   const { state, executeCommand } = usePlatformStore();
   const taxPolicy = selectTaxAndDiscountPolicy(state);
-  const idempotencyKeyRef = React.useRef<string>(crypto.randomUUID());
+  const idempotencyKeyRef = React.useRef<string>(uuidV4());
   useEffect(() => {
     void plansApi.list().catch(() => { });
     void tenantsApi.list().catch(() => { });
@@ -571,7 +572,7 @@ export const SalonOnboardingWizard: React.FC = () => {
   };
 
   const handleResetWizard = () => {
-    idempotencyKeyRef.current = crypto.randomUUID();
+    idempotencyKeyRef.current = uuidV4();
     setOnboardedResult(null);
     setSubmitError(null);
     setCurrentStep(1);
@@ -769,7 +770,7 @@ export const SalonOnboardingWizard: React.FC = () => {
 
                     <div className="relative">
                       <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400 font-mono text-xs">
-                        salonsys.pk/
+                        {import.meta.env.VITE_TENANT_BASE_DOMAIN || 'REPLACE_WITH_TENANT_BASE_DOMAIN'}/
                       </div>
                       <input
                         type="text"
@@ -1674,7 +1675,7 @@ export const SalonOnboardingWizard: React.FC = () => {
                         </div>
                         <div className="text-sm font-bold text-slate-900">{onboardedResult.tenant.name}</div>
                         <div className="text-xs font-mono text-slate-500">Business ID: {onboardedResult.tenant.publicId ? `TEN-${onboardedResult.tenant.publicId}` : 'Pending assignment'}</div>
-                        <div className="text-xs text-slate-600">salonsys.pk/{onboardedResult.tenant.slug}</div>
+                        <div className="text-xs text-slate-600">{import.meta.env.VITE_TENANT_BASE_DOMAIN || 'REPLACE_WITH_TENANT_BASE_DOMAIN'}/{onboardedResult.tenant.slug}</div>
                         <div className="text-[11px] text-slate-500">
                           {onboardedResult.tenant.branchesCount} location(s) ({onboardedResult.tenant.branches[0]?.name})
                         </div>
@@ -1848,7 +1849,7 @@ export const SalonOnboardingWizard: React.FC = () => {
                         <div className="space-y-1">
                           <span className="text-[10px] text-slate-400 font-semibold uppercase">Salon Entity</span>
                           <div className="font-bold text-slate-900">{business.name || '—'}</div>
-                          <div className="font-mono text-slate-500">salonsys.pk/{business.slug}</div>
+                          <div className="font-mono text-slate-500">{import.meta.env.VITE_TENANT_BASE_DOMAIN || 'REPLACE_WITH_TENANT_BASE_DOMAIN'}/{business.slug}</div>
                           <div className="text-slate-600">{business.city} · {business.phone}</div>
                         </div>
 

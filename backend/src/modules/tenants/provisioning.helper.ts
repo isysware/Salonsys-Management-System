@@ -28,6 +28,7 @@ import {
   createFirstInvoiceForSubscriptionTx,
   serializeInvoiceSummaryDto,
 } from '../billing/invoiceCreation.helper.js';
+import { getEnv } from '../../config/env.js';
 
 export const SLUG_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -84,6 +85,9 @@ export async function provisionTenantInsideTransaction(
       undefined,
       'INVALID_SLUG'
     );
+  }
+  if (getEnv().RESERVED_SUBDOMAINS.split(',').includes(slug)) {
+    throw new ConflictError(`The salon slug '${slug}' is reserved for platform routing.`, { field: 'slug' }, 'RESERVED_TENANT_SLUG');
   }
 
   const existingSlug = await tx.tenant.findUnique({ where: { slug } });
@@ -349,7 +353,7 @@ export async function provisionTenantInsideTransaction(
   await tx.salonDomainMapping.create({
     data: {
       tenantId: tenant.id,
-      domain: `${slug}.salonsys.pk`,
+      domain: `${slug}.${getEnv().PUBLIC_BASE_DOMAIN}`,
       domainType: 'SAAS_SUBDOMAIN',
       isPrimary: true,
       verificationStatus: 'PENDING_DNS',

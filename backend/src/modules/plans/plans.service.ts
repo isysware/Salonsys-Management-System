@@ -11,6 +11,7 @@ import {
 } from '@prisma/client';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   ConflictError,
   NotFoundError,
@@ -298,7 +299,7 @@ async function validatePageEntitlementKeys(registryVersion: number | undefined, 
   const selected = keys ?? [];
   if (new Set(selected).size !== selected.length) throw new ValidationError('Duplicate page entitlement keys are not allowed.', undefined, 'DUPLICATE_PAGE_ENTITLEMENT_KEY');
   if (!pageRegistryCache) {
-    const registryPath = path.resolve(process.cwd(), '..', '..', 'page-entitlement-registry.json');
+    const registryPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../page-entitlement-registry.json');
     pageRegistryCache = JSON.parse(await readFile(registryPath, 'utf8')) as { version: number; entries: PageRegistryEntry[] };
   }
   const byKey = new Map(pageRegistryCache.entries.map((entry) => [entry.key, entry]));
