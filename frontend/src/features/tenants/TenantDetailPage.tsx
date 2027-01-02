@@ -106,13 +106,16 @@ export const TenantDetailPage: React.FC = () => {
     setActivationBusy(true); setActivationError(null);
     try {
       const result = await tenantsApi.generateOwnerActivation(tenantId);
-      const operationalAppUrl = (import.meta.env.VITE_OPERATIONAL_APP_URL || window.location.origin).replace(/\/$/, '');
-      const activationUrl = new URL(result.activationPath, `${operationalAppUrl}/`);
-      // The staging Operational frontend is a shared host. Carry the already
-      // authorized tenant slug so hostname-derived `demo` cannot select the
-      // wrong workspace. Tenant-specific subdomains continue to work because
-      // the Operational frontend gives the explicit query precedence.
-      if (tenant?.slug) activationUrl.searchParams.set('tenant', tenant.slug);
+      const slug = tenant?.slug?.trim().toLowerCase();
+      if (!slug || !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(slug)) throw new Error('Tenant has no valid canonical slug.');
+      const baseDomain = (import.meta.env.VITE_TENANT_BASE_DOMAIN || 'isywarecloud.com').trim().toLowerCase().replace(/\.$/, '');
+      if (!/^[a-z0-9.-]+$/.test(baseDomain) || baseDomain.includes('..')) throw new Error('Operational tenant base domain is invalid.');
+      const operationalAppUrl = (import.meta.env.VITE_OPERATIONAL_APP_URL || `https://${baseDomain}`).replace(/\/$/, '');
+      const parsedBase = new URL(operationalAppUrl);
+      if (parsedBase.protocol !== 'https:' && import.meta.env.PROD) throw new Error('Operational activation URLs must use HTTPS in production.');
+      if (parsedBase.username || parsedBase.password || parsedBase.search || parsedBase.hash) throw new Error('Operational activation base URL is invalid.');
+      const activationUrl = new URL(result.activationPath, `${parsedBase.origin}/`);
+      activationUrl.hostname = `${slug}.${baseDomain}`;
       setActivation({ url: activationUrl.toString(), expiresAt: result.expiresAt });
     } catch (error) { setActivationError(error instanceof Error ? error.message : 'Activation link could not be generated.'); }
     finally { setActivationBusy(false); }
